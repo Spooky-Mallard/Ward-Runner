@@ -236,6 +236,21 @@ typedef struct {
     // the robot was simply placed there facing outward, in which case there
     // is no meaningful entry arm and no turn is recorded.
     uint8_t teach_prev_entry_arm;
+    // The pivot measured at teach_prev_junction_id, held until the next leg
+    // completes and reveals which arm the robot actually departed by.
+    //
+    // The angle has to be buffered because of the order the operator works
+    // in: they arrive at a junction, pivot to face the next branch, press
+    // OK, and only THEN drive -- so at the moment of measurement the
+    // departing arm does not exist yet. An earlier version sidestepped this
+    // by writing the angle onto the PREVIOUS junction, where both arms were
+    // already known, but that attributed every turn one junction too early
+    // (the pivot performed at J2 was stored as J1's) and left the last
+    // junction before a dead end with no turn at all -- confirmed on
+    // hardware as both the wrong-direction turns and the turn_deg=0 that
+    // made the robot drive straight through J2 instead of turning.
+    int16_t teach_pending_turn;
+    uint8_t teach_pending_turn_valid;
     uint8_t teach_new_junction_id;
 } ui_ctx_t;
 
@@ -764,6 +779,7 @@ static inline void ui_handle_ok(void) {
                 ui.state = UI_TEACH_MODE_DRIVE;
                 ui.teach_prev_junction_id = 0xFF; // no previous junction yet this session
                 ui.teach_prev_entry_arm = ARM_UNSET;
+                ui.teach_pending_turn_valid = 0;
                 ui_show_status_P(PSTR("Teach: driving"), PSTR("UP/DN OK=stop"));
                 ui_hook_enter_teach_drive();
             } else if (ui.settings_cursor == 1) { // Name Destinations

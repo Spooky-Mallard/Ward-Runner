@@ -238,6 +238,11 @@ static int8_t line_follow_error(uint8_t l, uint8_t m, uint8_t r) {
 static int8_t g_line_follow_prev_error = 0;
 static int16_t g_line_follow_integral = 0;
 
+// Defined further down, next to the other gyro-pivot routines (it needs
+// mpu6050 + g_gyro_bias_z, declared below), but called from
+// line_follow_step() above them.
+static void line_search_for_tape(void);
+
 static void line_follow_apply_error(int8_t error) {
     // Sign check against the two branches confirmed correct on hardware
     // earlier this session: l&&!r (drifted right, error=-2 here) needs
@@ -327,29 +332,15 @@ static void line_follow_step(uint8_t l, uint8_t m, uint8_t r) {
         // direction was already committed to; only actually go straight
         // if the robot was already centered.
         //
-        // The inner wheel speed is derived from the retained integrator
-        // rather than a flat g_slow_steer_speed. A fixed gentle nudge was
-        // enough to hold a straight line but not to finish a wide bend:
-        // the robot would lose the tape mid-curve and coast almost
-        // straight, wandering further off instead of continuing to come
-        // round. Scaling by accumulated error means the harder it was
-        // already working before the tape vanished, the harder it keeps
-        // pulling -- clamped to SPEED_FLOOR so the inner wheel never
-        // stalls outright.
-        int16_t recovery_inner = (int16_t)g_slow_steer_speed -
-                                 (g_line_follow_integral < 0 ? -g_line_follow_integral
-                                                             : g_line_follow_integral);
-        if (recovery_inner < SPEED_FLOOR) recovery_inner = SPEED_FLOOR;
-
-        if (g_last_active == TRACK_RIGHT) {
-            motor_a_forward((uint8_t)recovery_inner);
-            motor_b_forward(g_line_speed);
-        } else if (g_last_active == TRACK_LEFT) {
-            motor_a_forward(g_line_speed);
-            motor_b_forward((uint8_t)recovery_inner);
-        } else {
-            motor_forward(g_slow_steer_speed);
-        }
+        // Driving onward while blind is what actually loses the track: on a
+        // wide bend the chassis simply cannot corner tightly enough at any
+        // usable speed, so it leaves the tape and every further centimetre
+        // travelled puts it further away. Instead, STOP and sweep in place
+        // under gyro control, polling the IR sensors throughout -- a pivot
+        // costs no forward travel, so a failed guess is recoverable in a way
+        // that continuing to drive is not.
+        motor_stop();
+        line_search_for_tape();
     } else {
         // All 5 remaining on-track patterns (centered, slight/hard drift
         // either side) go through the proportional controller.
@@ -504,6 +495,7 @@ static void teach_handle_junction_pick_confirmed(uint8_t chosen_id, uint8_t is_n
         // rather than driven into it, so there is no arm it arrived on and
         // no through-turn to record when it departs.
         ui.teach_prev_entry_arm = ARM_UNSET;
+        ui.teach_pending_turn_valid = 0;
         g_teach_pending_junction_id = 0xFF;
         return;
     }
@@ -582,6 +574,7 @@ void ui_hook_teach_pass_through_picked(void) {
             ui.teach_prev_junction_id = junction_id;
             ui.teach_prev_exit_arm = s_junction_scratch.numArms;
             ui.teach_prev_entry_arm = ARM_UNSET; // resumed here, not driven in
+            ui.teach_pending_turn_valid = 0;
         }
 
         uart_print_str_P(PSTR("Teach: arrived id="));
@@ -719,15 +712,6 @@ static void teach_finish_turn_measure(void) {
         // and arriving.destArm[new_arm] == x), which the old
         // always-append behaviour broke every time an edge was re-crossed.
         //
-        // The measured pivot belongs HERE, not on the junction just
-        // reached: the operator arrives at the previous junction, pivots to
-        // face the next branch, then drives. So heading_delta is the turn
-        // at teach_prev_junction_id, between the arm arrived on
-        // (teach_prev_entry_arm) and the arm departed on (prev_new_arm).
-        // Stored as turn[entry][exit], which is what lets one junction hold
-        // a different angle for each way through it -- the single per-arm
-        // angle this replaced could not, and silently overwrote one route's
-        // turn with another's (see Junction.turn in graph.h).
         prev_new_arm = find_exit_arm(&s_junction_scratch, decoded_id);
         if (prev_new_arm == 0xFF) {
             if (s_junction_scratch.numArms >= MAX_ARMS) {
@@ -741,18 +725,35 @@ static void teach_finish_turn_measure(void) {
         }
         s_junction_scratch.destJunction[prev_new_arm] = decoded_id;
         s_junction_scratch.destArm[prev_new_arm] = new_arm;
-        // Only record a turn when there IS an entry arm. When the session
-        // started at this junction (robot placed there facing outward),
-        // teach_prev_entry_arm is ARM_UNSET: nothing was driven in, so no
-        // pivot through the junction was performed and there is nothing
-        // meaningful to store.
-        if (ui.teach_prev_entry_arm != ARM_UNSET &&
+        // Flush the pivot that was measured AT this junction on the previous
+        // arrival. Its departing arm was unknown then -- it is prev_new_arm,
+        // resolved just above -- so the angle was buffered until now.
+        // Requires an entry arm too: if the session started here (robot
+        // placed at the junction rather than driven in) there was no
+        // through-turn to record.
+        if (ui.teach_pending_turn_valid && ui.teach_prev_entry_arm != ARM_UNSET &&
             ui.teach_prev_entry_arm < MAX_ARMS && prev_new_arm < MAX_ARMS) {
-            s_junction_scratch.turn[ui.teach_prev_entry_arm][prev_new_arm] = heading_delta;
+            s_junction_scratch.turn[ui.teach_prev_entry_arm][prev_new_arm] =
+                ui.teach_pending_turn;
+            uart_print_str_P(PSTR("Teach: turn stored at J"));
+            uart_print_int((int16_t)ui.teach_prev_junction_id);
+            uart_print_str_P(PSTR(" entry arm"));
+            uart_print_int((int16_t)ui.teach_prev_entry_arm);
+            uart_print_str_P(PSTR(" -> exit arm"));
+            uart_print_int((int16_t)prev_new_arm);
+            uart_print_str_P(PSTR(" = "));
+            uart_print_int(ui.teach_pending_turn);
+            uart_println();
         }
         eeprom_storage_write_junction(ui.teach_prev_junction_id, &s_junction_scratch);
         ui.teach_prev_exit_arm = prev_new_arm;
     }
+
+    // Buffer THIS pivot for the junction just reached. It is the turn the
+    // operator physically performed while standing at decoded_id, entering
+    // on new_arm; the exit arm is not known until the next leg completes.
+    ui.teach_pending_turn = heading_delta;
+    ui.teach_pending_turn_valid = 1;
 
     uart_print_str_P(PSTR("Leg logged: J"));
     uart_print_int((int16_t)ui.teach_prev_junction_id);
@@ -911,11 +912,111 @@ static void delivery_turn_with_line_reacquire(uint16_t target_degrees, int8_t di
     uart_println();
 }
 
+// Lost-line recovery: pivot in place, scanning for the tape.
+//
+// Called when ALL THREE sensors read white. Driving onward while blind is
+// what actually loses the track for good -- on a wide bend this chassis
+// cannot corner tightly enough at any speed it has the traction to use, so
+// once it leaves the tape every further centimetre travelled compounds the
+// error. Pivoting costs no forward travel, so a wrong guess is cheap.
+//
+// Sweep pattern, per the operator's description of what recovers by hand:
+// first a 90 degree sweep toward whichever side last saw tape (the most
+// likely direction, since the robot was mid-correction that way), then
+// alternating 180 degree sweeps that re-cover the same ground from the
+// opposite side, widening the effective search each time. Sensors are
+// polled every tick throughout; the instant the MIDDLE sensor sees tape
+// the sweep stops, matching delivery_turn_with_line_reacquire()'s
+// stop condition (an outer sensor grazing the tape is not centred enough
+// for line-following to take over cleanly).
+#define LINE_SEARCH_FIRST_SWEEP_DEG 90
+#define LINE_SEARCH_WIDE_SWEEP_DEG 180
+#define LINE_SEARCH_MAX_SWEEPS 4
+#define LINE_SEARCH_SWEEP_TIMEOUT_MS 4000
+
+static void line_search_for_tape(void) {
+    // Direction of the first sweep: toward the side that last saw tape.
+    // TRACK_LEFT means the tape was last off to the left, so sweep
+    // counter-clockwise (direction < 0) to bring it back under the sensors.
+    int8_t direction = (g_last_active == TRACK_LEFT) ? -1 : 1;
+
+    uart_print_str_P(PSTR("Line lost -- searching, first sweep "));
+    uart_print_str_P(direction < 0 ? PSTR("left") : PSTR("right"));
+    uart_println();
+
+    for (uint8_t sweep = 0; sweep < LINE_SEARCH_MAX_SWEEPS; sweep++) {
+        uint16_t target = (sweep == 0) ? LINE_SEARCH_FIRST_SWEEP_DEG : LINE_SEARCH_WIDE_SWEEP_DEG;
+        float accumulated_angle = 0.0f;
+
+        if (direction > 0)
+            rotate_clockwise(TURN_SPEED);
+        else
+            rotate_counterclockwise(TURN_SPEED);
+
+        uint32_t sweep_start_ms = timer_ms_now();
+        uint32_t last_sample_ms = sweep_start_ms;
+
+        while (accumulated_angle < (float)target) {
+            float dps;
+            uint8_t ok = (mpu6050_read_gyro_z_dps(&dps) == 0);
+            watchdog_pet();
+
+            uint32_t now_ms = timer_ms_now();
+            uint16_t dt_ms = (uint16_t)(now_ms - last_sample_ms);
+            last_sample_ms = now_ms;
+
+            if (ok) {
+                float corrected_dps = dps - g_gyro_bias_z;
+                float abs_dps = (corrected_dps < 0 ? -corrected_dps : corrected_dps);
+                accumulated_angle += abs_dps * ((float)dt_ms / 1000.0f);
+            }
+
+            if (ir_mid_active()) {
+                motor_stop();
+                uart_print_str_P(PSTR("Line found after sweep "));
+                uart_print_int((int16_t)sweep);
+                uart_print_str_P(PSTR(" at accum="));
+                uart_print_float(accumulated_angle, 2);
+                uart_println();
+                // Clear the controller's history: the error either side of
+                // a full re-acquisition sweep is unrelated, so carrying the
+                // old integral or derivative in would fight the new line.
+                g_line_follow_prev_error = 0;
+                g_line_follow_integral = 0;
+                g_last_active = TRACK_CENTER;
+                // The sweep blocks for seconds while the sensors sit on
+                // whatever they happen to see; junction_arrival_update()
+                // counts consecutive all-three-active LOOP TICKS, so a
+                // partial count left over from before the search would fire
+                // a phantom junction hit on the next tick.
+                junction_arrival_reset();
+                return;
+            }
+
+            if ((uint16_t)(now_ms - sweep_start_ms) >= LINE_SEARCH_SWEEP_TIMEOUT_MS) break;
+        }
+
+        motor_stop();
+        // Reverse for the next sweep so it re-covers the same arc from the
+        // other side rather than continuing to spin one way forever.
+        direction = (int8_t)-direction;
+    }
+
+    motor_stop();
+    uart_print_str_P(PSTR("!!! Line search exhausted -- tape not found"));
+    uart_println();
+    // Leave the controller reset so whatever the caller does next starts
+    // from a clean slate rather than acting on pre-loss history.
+    g_line_follow_prev_error = 0;
+    g_line_follow_integral = 0;
+    g_last_active = TRACK_CENTER;
+    junction_arrival_reset();
+}
+
 // Turns are always motor+gyro driven at delivery time -- manual hand
-// pivots are teach mode ONLY. g_turn_plan.turnDegrees[] was precomputed
-// offline (graph.h's build_turn_plan(), via resolve_turn_degrees()) from
-// the same armHeading data teach mode measured by hand, so no marker/id
-// lookup is needed here -- just the turn angle already sitting in the plan.
+// pivots are teach mode ONLY. g_turn_plan.turnDegrees[] holds the angle
+// build_turn_plan() (graph.h) read out of the taught turn matrix, so no
+// marker/id lookup is needed here -- just the angle already in the plan.
 static void delivery_handle_junction_hit(void) {
     motor_forward(g_line_speed);
     _delay_ms(JUNCTION_COAST_MS);
