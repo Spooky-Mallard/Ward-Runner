@@ -303,8 +303,17 @@ static void line_follow_step(uint8_t l, uint8_t m, uint8_t r) {
             motor_forward(g_slow_steer_speed);
         }
     } else if (!l && !m && !r) {
+        // D history is reset (a derivative measured across a gap in the
+        // signal is meaningless), but the INTEGRATOR is deliberately kept.
+        // Losing the tape mid-curve is exactly when the accumulated
+        // correction matters most: zeroing it here meant the robot
+        // abandoned the hard correction it was already committed to and
+        // dropped back to a gentle fixed nudge, which is what made it
+        // "give up" and wander off instead of pulling back onto a wide
+        // bend. The clamp already bounds how much authority it can hold,
+        // and it is still cleared on a genuine direction change (error
+        // crossing zero) in line_follow_apply_error().
         g_line_follow_prev_error = 0;
-        g_line_follow_integral = 0;
         // Bug fix: this used to always drive straight when all sensors go
         // dark, regardless of what the robot was doing a moment ago.
         // Confirmed on hardware as the cause of the robot losing the line
@@ -316,16 +325,28 @@ static void line_follow_step(uint8_t l, uint8_t m, uint8_t r) {
         // continuing the correction already in progress drove it off the
         // tape instead of onto it. Now: keep applying whichever steering
         // direction was already committed to; only actually go straight
-        // if the robot was already centered. Uses a fixed moderate
-        // correction (not proportional -- there's no sensor reading to
-        // scale from while everything is dark) matching the old
-        // slow_steer_speed intensity.
+        // if the robot was already centered.
+        //
+        // The inner wheel speed is derived from the retained integrator
+        // rather than a flat g_slow_steer_speed. A fixed gentle nudge was
+        // enough to hold a straight line but not to finish a wide bend:
+        // the robot would lose the tape mid-curve and coast almost
+        // straight, wandering further off instead of continuing to come
+        // round. Scaling by accumulated error means the harder it was
+        // already working before the tape vanished, the harder it keeps
+        // pulling -- clamped to SPEED_FLOOR so the inner wheel never
+        // stalls outright.
+        int16_t recovery_inner = (int16_t)g_slow_steer_speed -
+                                 (g_line_follow_integral < 0 ? -g_line_follow_integral
+                                                             : g_line_follow_integral);
+        if (recovery_inner < SPEED_FLOOR) recovery_inner = SPEED_FLOOR;
+
         if (g_last_active == TRACK_RIGHT) {
-            motor_a_forward(g_slow_steer_speed);
+            motor_a_forward((uint8_t)recovery_inner);
             motor_b_forward(g_line_speed);
         } else if (g_last_active == TRACK_LEFT) {
             motor_a_forward(g_line_speed);
-            motor_b_forward(g_slow_steer_speed);
+            motor_b_forward((uint8_t)recovery_inner);
         } else {
             motor_forward(g_slow_steer_speed);
         }
@@ -347,7 +368,17 @@ static void teach_heading_integrate_step(void) {
     g_last_heading_sample_ms = now_ms;
     if (ok) {
         float corrected_dps = dps - g_gyro_bias_z;
-        g_leg_heading_accum += corrected_dps * ((float)dt_ms / 1000.0f);
+        // Negated to match the delivery-time turn convention: positive =
+        // clockwise = rotate_clockwise(), which is what
+        // delivery_handle_junction_hit() assumes when it derives its
+        // direction flag from the sign of the stored angle. The MPU6050's
+        // raw Z axis reads the opposite sign for the same physical
+        // rotation on this chassis, so integrating it unmodified stored
+        // every taught turn backwards. Confirmed on hardware: a physical
+        // RIGHT turn at J1 recorded -81, and delivery then drove left.
+        // Fixing it here (at measurement) rather than at playback keeps
+        // the stored graph in one consistent convention.
+        g_leg_heading_accum += -corrected_dps * ((float)dt_ms / 1000.0f);
     } else {
         // Visibility fix: this failure was previously silent -- a dead/
         // disconnected I2C read would produce exactly "always reads 0
