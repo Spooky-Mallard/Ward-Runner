@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ward Runner — Combined Firmware Architecture</title>
+<style>
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1c1a16; --panel:#26231d; --text:#ece6d9; --muted:#b9b09b; --accent:#c9a24a; --border:#443f34; --code-bg:#141310; --code-text:#e8dcc0; }
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#faf7ef; --panel:#ffffff; --text:#2b2620; --muted:#5a5344; --accent:#8a5a1e; --border:#ddd3ba; --code-bg:#2b2620; --code-text:#eee3c8; }
+  }
+  :root[data-theme="dark"] { --bg:#1c1a16; --panel:#26231d; --text:#ece6d9; --muted:#b9b09b; --accent:#c9a24a; --border:#443f34; --code-bg:#141310; --code-text:#e8dcc0; }
+  :root[data-theme="light"] { --bg:#faf7ef; --panel:#ffffff; --text:#2b2620; --muted:#5a5344; --accent:#8a5a1e; --border:#ddd3ba; --code-bg:#2b2620; --code-text:#eee3c8; }
+
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--text); }
+  body { font-family: Georgia, 'Times New Roman', serif; line-height:1.6; }
+  h1, h2, h3, h4 { font-family: 'Bookman Old Style', Georgia, serif; color:var(--text); }
+  h1 { font-size:1.9rem; margin:0 0 .25rem; }
+  h2 { font-size:1.4rem; border-bottom:2px solid var(--accent); padding-bottom:.3rem; margin-top:2.5rem; }
+  h3 { font-size:1.15rem; color:var(--accent); margin-top:1.8rem; }
+  h4 { font-size:1rem; margin-bottom:.3rem; }
+  p, li { color:var(--text); }
+  .subtitle { color:var(--muted); font-size:1rem; margin-bottom:1.5rem; }
+
+  .layout { display:flex; min-height:100vh; }
+  nav#navbar {
+    width:230px; flex-shrink:0; background:var(--panel); border-right:1px solid var(--border);
+    padding:1.2rem 1rem; position:sticky; top:0; align-self:flex-start; height:100vh; overflow-y:auto;
+  }
+  nav#navbar .brand { font-family:'Bookman Old Style', Georgia, serif; font-weight:bold; font-size:1.05rem; margin-bottom:1rem; color:var(--accent); }
+  nav#navbar a { display:block; color:var(--text); text-decoration:none; font-size:.92rem; padding:.32rem 0; border-left:3px solid transparent; padding-left:.6rem; }
+  nav#navbar a:hover { border-left-color:var(--accent); color:var(--accent); }
+  nav#navbar .section-label { color:var(--muted); font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; margin:1rem 0 .2rem; }
+
+  main { flex:1; min-width:0; padding:2.2rem 3rem 5rem; max-width:900px; }
+
+  code, pre, .mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+  pre {
+    background:var(--code-bg); color:var(--code-text); padding:1rem 1.2rem; border-radius:6px;
+    overflow-x:auto; font-size:.85rem; line-height:1.5; max-width:100%;
+  }
+  code.inline { background:var(--code-bg); color:var(--code-text); padding:.1rem .35rem; border-radius:4px; font-size:.85em; }
+  table { border-collapse:collapse; width:100%; margin:1rem 0; font-size:.92rem; }
+  th, td { border:1px solid var(--border); padding:.5rem .7rem; text-align:left; vertical-align:top; }
+  th { background:var(--panel); }
+  .callout { background:var(--panel); border-left:4px solid var(--accent); padding:.9rem 1.1rem; margin:1.2rem 0; border-radius:0 4px 4px 0; }
+  .callout.why { border-left-color:#7a9e6e; }
+  .callout.warn { border-left-color:#c0604a; }
+  .func-card { border:1px solid var(--border); border-radius:6px; padding:1rem 1.2rem; margin:1rem 0; background:var(--panel); }
+  .func-card h4 { margin-top:0; }
+  .diagram-wrap { overflow-x:auto; background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:1rem; margin:1.2rem 0; }
+  svg text { font-family: ui-monospace, monospace; }
+  .file-badge { display:inline-block; background:var(--accent); color:var(--bg); font-family:ui-monospace,monospace; font-size:.78rem; padding:.15rem .5rem; border-radius:4px; margin-bottom:.6rem; }
+  hr.sep { border:none; border-top:1px solid var(--border); margin:2.5rem 0; }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav id="navbar">
+  <div class="brand">Ward Runner Firmware</div>
+  <a href="#overview">Overview</a>
+  <a href="#pinmap">Pin Map</a>
+  <a href="#boot">Boot Sequence</a>
+
+  <div class="section-label">Design Rationale</div>
+  <a href="#why-armheading">armHeading vs. directional graph</a>
+  <a href="#why-bfs">BFS vs. Dijkstra</a>
+  <a href="#why-sonar">Why hcsr04.h isn't reused</a>
+
+  <div class="section-label">Marker Decoding</div>
+  <a href="#marker-encoding">Encoding scheme</a>
+  <a href="#marker-worked-example">Worked example (ID 23)</a>
+  <a href="#marker-statemachine">State machine reference</a>
+
+  <div class="section-label">Graph &amp; Routing</div>
+  <a href="#graph-diagram">BFS + turn resolution diagram</a>
+  <a href="#graph-reference">graph.h reference</a>
+  <a href="#storage-reference">sd_storage.h reference</a>
+
+  <div class="section-label">Teach Mode</div>
+  <a href="#teach-flow">Screen flow</a>
+  <a href="#teach-state-diagram">State-transition diagram</a>
+
+  <div class="section-label">Function Reference</div>
+  <a href="#ref-sd-card">sd_card.h</a>
+  <a href="#ref-sonar">sonar_poll.h</a>
+  <a href="#ref-ui">ui.h</a>
+  <a href="#ref-main">main.c</a>
+</nav>
+
+<main>
+  <h1 id="overview">Ward Runner — Combined Firmware Architecture</h1>
+  <p class="subtitle">Line-following + junction routing + teach mode + LCD/button UI, on a single ATmega328P, bare-metal.</p>
+
+  <p>This document covers the firmware that ties together every proven subsystem of the Ward Runner
+  rover — line-following, gyro-based turning, and the LCD/button interface — into one working
+  delivery robot. It explains what each new file does, why specific design choices were made over
+  the alternatives, and walks through the two hardest problems the project ran into: how a robot
+  with line sensors that go "blind" crossing a junction can still know which way to turn, and how a
+  junction marker can be read correctly whether the robot crosses it forwards or backwards.</p>
+
+  <div class="callout">
+    <strong>Two separate jobs, kept separate.</strong> The whole design rests on one decision: routing
+    (which junctions to visit) and turning (which way to turn at each one) are solved by two
+    completely different, independent mechanisms. A breadth-first search only ever answers
+    "which junctions, in what order" — it has no notion of left or right. A separate per-junction
+    table, filled in by the robot's own gyroscope during a one-time teach pass, answers "which way do
+    I turn here" purely by subtraction, with no search and no compass heading involved. Neither
+    mechanism needs to know anything about the other.
+  </div>
+
+  <h2 id="pinmap">Pin Map</h2>
+  <p>Every digital pin on the chip is claimed. This mattered directly: it's why the UI's four buttons
+  ended up sharing a single analog pin through a resistor ladder rather than one pin each.</p>
+  <table>
+    <tr><th>Pin</th><th>Function</th><th>Driver</th></tr>
+    <tr><td>D0 / D1</td><td>UART RXD / TXD</td><td>uart.h</td></tr>
+    <tr><td>D2 / D3 / D4</td><td>IR left / mid / right</td><td>ir_line.h</td></tr>
+    <tr><td>D5 (PD5)</td><td>Motor B direction IN4 (moved here from A3)</td><td>motor.h</td></tr>
+    <tr><td>D6</td><td>Sonar TRIG (bit-banged)</td><td>sonar_poll.h</td></tr>
+    <tr><td>D7</td><td>SD card CS</td><td>sd_card.h</td></tr>
+    <tr><td>D8 (PB0)</td><td>Sonar ECHO (busy-wait poll)</td><td>sonar_poll.h</td></tr>
+    <tr><td>D9 / D10</td><td>Motor A / B PWM (OC1A/OC1B)</td><td>motor.h</td></tr>
+    <tr><td>D11 / D12 / D13</td><td>SPI MOSI / MISO / SCK</td><td>spi.h</td></tr>
+    <tr><td>A0–A2 (PC0–PC2)</td><td>Motor direction IN1–IN3</td><td>motor.h</td></tr>
+    <tr><td>A3 (PC3 / ADC3)</td><td>Button resistor ladder</td><td>ui.h</td></tr>
+    <tr><td>A4 / A5</td><td>I2C SDA / SCL (LCD + gyro)</td><td>i2c.h</td></tr>
+  </table>
+  <div class="callout warn">
+    <strong>BOM change.</strong> The original reference UI sketch assumed four separate digital button
+    pins, and there wasn't a free ADC-capable pin left to put a resistor ladder on either — the
+    ATmega328P's 28-pin DIP package used on an Arduino Uno only bonds out ADC0–ADC5 (A0–A5); ADC6/ADC7
+    are TQFP/QFN-only pins that don't physically exist on this board (an earlier draft of this driver
+    incorrectly assumed they did). The fix instead moves motor.h's IN4 (Motor B's second direction
+    pin) from A3 to D5 — the only digital pin with no other claim on it — freeing A3 for a
+    resistor-ladder network: each button, when pressed, connects a different resistor between A3 and
+    ground, producing a distinct ADC reading per button, the same principle as common LCD-shield
+    keypads, wired pull-down instead of pull-up to match the rest of this build's input wiring.
+    Threshold constants in <code class="inline">ui.h</code> are placeholders until measured against
+    the resistor values actually used, mirroring how <code class="inline">IR_CALIBRATE_ANALOG</code>
+    already handles the same "measure then hardcode" step for line sensors.
+  </div>
+
+  <h2 id="boot">Boot Sequence</h2>
+  <p>Order matters — several drivers depend on another having already run (I2C before the LCD,
+  <code class="inline">timer_ms_init()</code> and <code class="inline">sei()</code> before any gyro
+  integration, the watchdog armed only once every slow init step is behind it). This sequence
+  extends the order already proven in <code class="inline">MOTOR_DRIVER/main.c</code>:</p>
+  <pre>watchdog_boot_safe()
+usart_init(9600)
+motor_init()            — claims Timer1 for PWM; nothing else may touch TCCR1A/B after this
+ir_line_init()
+sonar_init()             — bit-banged, does not touch Timer1, safe alongside motor_init()
+i2c_init(100000)
+mpu6050_init()
+lcd_init()                — requires i2c_init() already called
+spi_init() + sd_card_init()
+timer_ms_init()
+sei()                       — enables the timer_ms ISR
+settle delay (100ms)
+mpu6050_calibrate_bias_z(200)  — robot must be still
+watchdog_init()                 — armed only now that slow init is done
+load graph header from SD — halts to a fault screen on failure, never drives blind
+boot UI into HELLO</pre>
+
+  <hr class="sep">
+
+  <h2 id="why-armheading">Why armHeading-subtraction, not a directional graph</h2>
+  <div class="callout why">
+    <p>A directional graph would need, for every junction, an explicit stored turn value for every
+    possible (entry arm, exit arm) pair — up to <code class="inline">MAX_ARMS × MAX_ARMS</code> = 16
+    entries per junction, most of them unused since only a handful of arm pairs are ever actually
+    taught. The <code class="inline">armHeading[]</code> approach instead stores just
+    <code class="inline">MAX_ARMS</code> = 4 numbers per junction — one gyro-measured heading per
+    arm, relative to whichever arm was discovered first during teach mode — and derives every
+    possible turn algebraically:</p>
+    <pre>turn_degrees = normalize( armHeading[exit_arm] − armHeading[entry_arm] + 180° )</pre>
+    <p>This also matches what a human technician can actually do during teach mode: drive each arm
+    once and let the gyro record what happened, rather than being asked to explicitly state "the turn
+    from arm 2 to arm 3 is 145 degrees" for every possible pair. The robot's own gyroscope is a more
+    reliable source of that number than a person typing it in.</p>
+  </div>
+
+  <h3>How entry_arm is known without sensing</h3>
+  <p>The robot never has to "figure out" which arm it entered a junction through. It's tracked
+  purely in software: right after resolving and executing a turn at one junction, the firmware
+  records which arm of the <em>next</em> junction that exit connects to
+  (<code class="inline">destArm[]</code>, filled in during teach mode) and treats that as the entry
+  arm when the robot physically arrives there. By the time the junction patch is reached, the
+  firmware already knows the answer — it's simply "the arm I most recently exited through," which is
+  self-evident from the robot's own most recent action, never something that needs to be measured or
+  guessed at the blind moment of crossing.</p>
+
+  <h2 id="why-bfs">Why BFS, not Dijkstra</h2>
+  <div class="callout why">
+    <p>Every taught leg between two junctions counts as exactly one hop, regardless of its physical
+    tape length. This is deliberate: minimizing the <em>number of junction turns</em> — each one a
+    precision-dependent gyro pivot and a real point of failure — matters more to this robot's
+    reliability than minimizing total travel distance. Dijkstra would need a meaningful per-edge
+    weight (tape length, or drive time), and teach mode has no reliable way to measure either one,
+    since a human drives the teaching pass at inconsistent speed. BFS's hop-count-only model asks for
+    exactly what teach mode <em>can</em> reliably record — connectivity and heading — and nothing it
+    can't.</p>
+  </div>
+  <p>Routes are computed once, offline, from the "Compute Routes" settings screen — never searched
+  live during an actual delivery. By the time the robot is moving, the route is already a plain
+  sequence of junction IDs sitting on the SD card; each junction arrival is a lookup, not a search.</p>
+
+  <h2 id="why-sonar">Why hcsr04.h isn't used in this build</h2>
+  <div class="callout warn">
+    <p><code class="inline">motor.h</code> (PWM) and <code class="inline">hcsr04.h</code>
+    (interrupt-driven echo timing) both claim Timer1 exclusively and reconfigure it wholesale.
+    Worse, tracing <code class="inline">hcsr04.h</code>'s own "blocking" convenience function shows
+    it isn't actually standalone — it depends on <code class="inline">hcsr04_init()</code> having
+    already armed the input-capture interrupt, and that init call would silently and permanently
+    break motor PWM the moment it ran. So even the seemingly-safe "just call the blocking distance
+    function occasionally" plan would have broken the motors.</p>
+    <p>The fix is <code class="inline">sonar_poll.h</code>: the same TRIG/ECHO pins, but read via
+    plain busy-wait polling of the ECHO pin's raw level — never touching
+    <code class="inline">TCCR1A</code>/<code class="inline">TCCR1B</code> at all. It's polled on a
+    200&nbsp;ms interval, not every loop iteration, since a full distance read can block for up to
+    ~38&nbsp;ms in the worst case. <code class="inline">hcsr04.h</code> itself is untouched and
+    remains valid for any future project that doesn't also need Timer1 for motor PWM.</p>
+  </div>
+
+  <hr class="sep">
+
+  <h2 id="marker-encoding">Junction Marker Encoding</h2>
+  <p>Before a physical junction (the widened three-sensor patch), a short sequence of tabs — small
+  offshoots to the left or right of the centreline — encode a 6-bit junction ID. A tab on the left
+  triggers the outer-left sensor together with the middle sensor and is read as bit value 1; a tab
+  on the right does the same with the right sensor and is read as bit value 0. The middle sensor
+  keeps driving the robot straight the entire time, so reading a marker never interrupts forward
+  travel.</p>
+  <p>Six bits (64 possible IDs) was chosen over eight: it comfortably covers the 32-junction design
+  sizing with headroom, while keeping the marker — and therefore the time spent decoding before the
+  physical junction — as short as possible. Every extra bit is one more tab of physical track and
+  one more decode step per junction crossed.</p>
+  <p>The frame has a distinct head and tail:</p>
+  <pre>[START: L L R]  [6 data bits, MSB first]  [END: R R L]</pre>
+  <p>START and END were chosen so that neither is a palindrome, and so all four of
+  <code class="inline">START</code>, <code class="inline">END</code>,
+  <code class="inline">reverse(START)</code>, <code class="inline">reverse(END)</code> are
+  pairwise distinct. That property is what lets the decoder recognize a marker <em>and</em> tell
+  which direction it's being read in from the very first three tab events, with no separate
+  direction-detection phase.</p>
+
+  <div class="callout warn">
+    <strong>A subtlety that took a real bug to find.</strong> Reading a marker backwards doesn't just
+    reverse the order the tabs arrive in — it also flips every tab's left/right identity, because
+    left and right are defined relative to the robot's own sensors, not to a fixed point in the room.
+    A tab physically on the left of the tape, approached from the opposite direction, triggers the
+    robot's <em>right</em> sensor. Both effects apply to the START/END framing symbols exactly as
+    much as they apply to the data bits — an earlier version of this design mistakenly assumed only
+    the data bits needed the flip, which produced the wrong raw start-pattern for backward reads.
+    The corrected, hardware-verified patterns are: forward start = <code class="inline">L L R</code>,
+    backward start (raw, as actually sensed) = <code class="inline">R L L</code>, backward end-check
+    = <code class="inline">L R R</code>.
+  </div>
+
+  <h3 id="marker-worked-example">Worked Example — Junction ID 23</h3>
+  <p>23 in binary is <code class="inline">010111</code> (bit5=0, bit4=1, bit3=0, bit2=1, bit1=1,
+  bit0=1). Per the encoding rule (left=1, right=0), the physical tape sequence, laid down in one
+  fixed direction, is:</p>
+  <pre>START     bits (bit5..bit0)     END
+ L L R  |  R L R L L L        |  R R L</pre>
+
+  <h4>Forward read</h4>
+  <p>The robot travels the marker in the same direction it was laid down. The decoder sees the tabs
+  in exactly this order: it recognizes <code class="inline">L L R</code> as START, buffers the next
+  six events <code class="inline">R L R L L L</code> directly as bits
+  <code class="inline">0 1 0 1 1 1</code> = <strong>23</strong>, and confirms
+  <code class="inline">R R L</code> as END. No correction needed.</p>
+
+  <h4>Backward read</h4>
+  <p>The robot travels the <em>same physical tabs</em> in the opposite direction. Two things happen
+  at once: the tabs are encountered in reverse physical order, <em>and</em> every tab's sensed
+  left/right identity flips (robot-relative, not room-relative). Working through both effects on the
+  full 12-symbol frame:</p>
+  <pre>physical frame, forward:   L L R | R L R L L L | R R L
+reverse the order:         L R R | L L L R L R | R L L
+flip every symbol (L↔R):   R L L | R R R L R L | L R R
+                            ^^^^^                 ^^^^^
+                       raw first 3            raw last 3
+                    ("backward START")     ("backward END-check")</pre>
+  <p>So the decoder, reading backward, sees <code class="inline">R L L</code> first (recognized as
+  the backward-direction start), buffers the middle six raw events
+  <code class="inline">R R R L R L</code> as bits <code class="inline">0 0 0 1 0 1</code>, then sees
+  <code class="inline">L R R</code> as the backward end-check.</p>
+  <p>Recovering the original ID from those raw buffered bits (<code class="inline">000101</code>)
+  requires <strong>both</strong> of the following corrections, applied to the buffered bits only:</p>
+  <table>
+    <tr><th>Correction applied</th><th>Result</th><th>Correct?</th></tr>
+    <tr><td>Reverse bit order only</td><td><code class="inline">101000</code> = 40</td><td>No</td></tr>
+    <tr><td>Flip every bit only</td><td><code class="inline">111010</code> = 58</td><td>No</td></tr>
+    <tr><td>Reverse order, <em>then</em> flip every bit</td><td><code class="inline">010111</code> = <strong>23</strong></td><td><strong>Yes</strong></td></tr>
+  </table>
+  <p>Both steps are necessary because they correct two independent effects that both happened during
+  backward travel — reversed physical order, and sensor-relative bit flip — and undoing only one of
+  the two leaves the other effect uncorrected. This exact derivation was checked by a standalone
+  host-side program against nine different junction IDs (including the 0 and 63 boundary cases)
+  before being trusted on real hardware, and is implemented verbatim in
+  <code class="inline">marker.h</code>'s <code class="inline">marker_update()</code>.</p>
+
+  <h3 id="marker-statemachine">State Machine Reference</h3>
+  <div class="func-card">
+    <span class="file-badge">marker.h</span>
+    <h4>marker_update(l, m, r)</h4>
+    <p>Call once per main-loop iteration with the same sensor reads already taken for line-following
+    — never re-reads sensors itself. Edge-detects a discrete tab event, then advances the state
+    machine: <code class="inline">MARKER_STATE_IDLE</code> (watching for START) →
+    <code class="inline">MARKER_STATE_DECODING</code> (buffering bits, then checking END) →
+    <code class="inline">MARKER_STATE_DONE</code> (decoded ID ready). While decoding is in progress,
+    the caller (see <code class="inline">main.c</code>) suspends normal bang-bang steering for
+    left/right triggers — those events belong to the marker decoder — and drives straight ahead
+    on the middle sensor alone, matching the requirement that reading a marker never interrupts
+    forward travel.</p>
+  </div>
+  <div class="func-card">
+    <span class="file-badge">marker.h</span>
+    <h4>marker_has_result() / marker_get_id() / marker_direction() / marker_reset()</h4>
+    <p>Consumer-side accessors. A completed or abandoned marker must be explicitly reset before the
+    next one begins — the decoder does not auto-reset. Junction-arrival detection is entirely
+    separate from marker decoding (it watches for all three sensors active at once, not the marker's
+    two-of-three pattern) and always takes priority: if the physical junction patch is reached before
+    a marker finishes decoding, that's treated as a fault, not a guess.</p>
+  </div>
+
+  <hr class="sep">
+
+  <h2 id="graph-diagram">BFS Traversal + Turn Resolution — Example</h2>
+  <p>A small four-junction "diamond" layout — the same fixture used in <code class="inline">GRAPH_TEST</code> —
+  shows both mechanisms working together. Junction 0 is home; junction 3 is the delivery target,
+  reachable via either junction 1 or junction 2.</p>
+  <div class="diagram-wrap">
+  <svg viewBox="0 0 640 340" width="100%" style="max-width:640px">
+    <defs>
+      <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+        <path d="M0,0 L8,3 L0,6 Z" fill="currentColor"/>
+      </marker>
+    </defs>
+    <style>
+      .node circle { fill: var(--panel); stroke: var(--accent); stroke-width:2; }
+      .node text { fill: var(--text); font-size:14px; text-anchor:middle; }
+      .edge { stroke: var(--muted); stroke-width:2; fill:none; }
+      .edge-bfs { stroke: var(--accent); stroke-width:3; fill:none; marker-end:url(#arrow); }
+      .label { fill: var(--muted); font-size:11px; text-anchor:middle; }
+    </style>
+    <!-- edges -->
+    <line class="edge" x1="100" y1="170" x2="280" y2="70"/>
+    <line class="edge" x1="100" y1="170" x2="280" y2="270"/>
+    <line class="edge" x1="280" y1="70" x2="460" y2="170"/>
+    <line class="edge" x1="280" y1="270" x2="460" y2="170"/>
+
+    <!-- BFS-chosen path highlighted: 0 -> 1 -> 3 (arm0 explored first) -->
+    <line class="edge-bfs" x1="112" y1="163" x2="268" y2="76"/>
+    <line class="edge-bfs" x1="292" y1="76" x2="448" y2="163"/>
+
+    <g class="node"><circle cx="100" cy="170" r="30"/><text x="100" y="175">J0</text></g>
+    <g class="node"><circle cx="280" cy="70" r="30"/><text x="280" y="75">J1</text></g>
+    <g class="node"><circle cx="280" cy="270" r="30"/><text x="280" y="275">J2</text></g>
+    <g class="node"><circle cx="460" cy="170" r="30"/><text x="460" y="175">J3</text></g>
+
+    <text class="label" x="190" y="105">arm0, heading 0°</text>
+    <text class="label" x="190" y="235">arm1, heading 90°</text>
+    <text class="label" x="370" y="105">arm1, heading 45°</text>
+    <text class="label" x="370" y="235">arm1, heading −45°</text>
+
+    <text x="20" y="30" fill="var(--accent)" font-size="13">— BFS path (0→1→3), hop count = 2</text>
+    <text x="20" y="50" fill="var(--muted)" font-size="13">— other taught connectivity (not on this route)</text>
+  </svg>
+  </div>
+  <p>BFS explores junction 0's arms in taught order and finds junction 3 in two hops via junction 1
+  (the 0→2→3 path is equally short but simply wasn't the one BFS's queue reached first — either is a
+  valid shortest path). At junction 1, arriving via arm 0 (heading 0°) and needing to leave via arm 1
+  (heading 45°):</p>
+  <pre>turn_degrees = normalize(45 − 0 + 180) = normalize(225) = −135°</pre>
+  <p>Negative 135° is fed straight into <code class="inline">turn_to_angle_gyro(135, -1, gyro_bias_z)</code> —
+  no search, no map, just the one subtraction. This exact fixture and arithmetic is exercised by
+  <code class="inline">GRAPH_TEST/main.c</code> and prints matching values over UART.</p>
+
+  <h3 id="graph-reference">graph.h Reference</h3>
+  <div class="func-card">
+    <span class="file-badge">graph.h</span>
+    <h4>resolve_turn_degrees(Junction *j, uint8_t entry_arm, uint8_t exit_arm)</h4>
+    <p>Returns the signed turn in degrees (positive = clockwise, matching
+    <code class="inline">turn_to_angle_gyro</code>'s direction convention) via
+    <code class="inline">normalize(armHeading[exit_arm] − armHeading[entry_arm] + 180)</code>.
+    <code class="inline">normalize_angle()</code> wraps any result into (−180°, 180°].</p>
+  </div>
+  <div class="func-card">
+    <span class="file-badge">graph.h</span>
+    <h4>find_exit_arm(Junction *j, uint8_t next_junction_id)</h4>
+    <p>Scans a junction's <code class="inline">destJunction[]</code> for whichever arm leads to the
+    given next hop in the route. Returns <code class="inline">0xFF</code> if none matches — a caller
+    must treat that as a route/graph inconsistency and halt, not guess.</p>
+  </div>
+  <div class="func-card">
+    <span class="file-badge">graph.h</span>
+    <h4>bfs_find_route(start_id, target_id, out_path, out_len)</h4>
+    <p>Plain breadth-first search over undirected connectivity. Each junction record's
+    <code class="inline">destJunction[]</code> array <em>is</em> the adjacency list — there's no
+    separate in-memory graph structure. Records are fetched one at a time from SD as each node is
+    expanded, so the full 32-junction table is never resident in SRAM at once. The
+    <code class="inline">bfs_visited/queue/parent[32]</code> scratch arrays are provably bounded: a
+    junction id is marked visited at the moment it's enqueued, not dequeued, so it can enter the
+    queue at most once — a fixed 32-entry array can never overflow.</p>
+  </div>
+
+  <h3 id="storage-reference">sd_storage.h Reference</h3>
+  <p>No filesystem — a fixed sector map, chosen for simplicity over density since SD cards are cheap
+  and plentiful relative to the number of sectors actually needed:</p>
+  <table>
+    <tr><th>Sector(s)</th><th>Contents</th></tr>
+    <tr><td>0</td><td>Header: magic bytes, format version, junction count, destination count, home junction id</td></tr>
+    <tr><td>1–32</td><td>One <code class="inline">Junction</code> record per sector (sector <em>N</em> = junction id <em>N</em>−1)</td></tr>
+    <tr><td>33</td><td>All destination names packed into one sector (up to 16 × 10 bytes)</td></tr>
+    <tr><td>34–49</td><td>One precomputed route per named destination</td></tr>
+  </table>
+  <p>One junction per sector (rather than packing several into one sector) avoids any
+  partial-sector read-modify-write hazard when teach mode updates a single junction — simplicity was
+  chosen deliberately over storage density, which isn't the constrained resource here. Every
+  read/write function packs and unpacks struct fields manually into a single shared 512-byte buffer
+  (<code class="inline">sd_block_buf</code>), rather than a raw struct memcpy, specifically to avoid
+  any dependency on the compiler's struct padding layout.</p>
+
+  <hr class="sep">
+
+  <h2 id="teach-flow">Teach Mode Screen Flow</h2>
+  <p>The technician never types in a turn angle. The gyroscope measures the heading change over each
+  leg as it's driven; a button press only ever confirms "yes, save what was just measured."</p>
+  <table>
+    <tr><th>Trigger</th><th>Screen (2×16)</th><th>Result</th></tr>
+    <tr><td>Enter "Name Junctions"</td><td><code class="inline">Teach: driving</code> / <code class="inline">UP/DN OK=stop</code></td><td>Manual drive mode; UP=forward, DOWN=reverse</td></tr>
+    <tr><td>Cross an unrecognized marker</td><td><code class="inline">New junction</code> / <code class="inline">OK to continue</code></td><td>New junction record created on SD</td></tr>
+    <tr><td>Cross a known marker via a new arm</td><td><code class="inline">Leg logged</code> / <code class="inline">OK to continue</code></td><td>New arm added to both ends of the edge (undirected graph)</td></tr>
+    <tr><td>CANCEL during teach drive</td><td>returns to Settings menu</td><td>Session ends; data already written is kept</td></tr>
+  </table>
+
+  <h3 id="teach-state-diagram">State Transitions</h3>
+  <div class="diagram-wrap">
+  <svg viewBox="0 0 700 260" width="100%" style="max-width:700px">
+    <style>
+      .st rect { fill: var(--panel); stroke: var(--accent); stroke-width:1.5; rx:6; }
+      .st text { fill: var(--text); font-size:12px; text-anchor:middle; }
+      .tl { stroke: var(--muted); stroke-width:1.5; fill:none; marker-end:url(#arrow2); }
+      .tlabel { fill: var(--muted); font-size:10px; text-anchor:middle; }
+    </style>
+    <defs>
+      <marker id="arrow2" markerWidth="8" markerHeight="8" refX="7" refY="2.5" orient="auto">
+        <path d="M0,0 L7,2.5 L0,5 Z" fill="var(--muted)"/>
+      </marker>
+    </defs>
+
+    <g class="st"><rect x="10" y="20" width="140" height="40"/><text x="80" y="44">TEACH_MODE_DRIVE</text></g>
+    <g class="st"><rect x="230" y="20" width="150" height="40"/><text x="305" y="44">junction arrival</text></g>
+    <g class="st"><rect x="470" y="0" width="150" height="40"/><text x="545" y="24">NEW_JUNCTION</text></g>
+    <g class="st"><rect x="470" y="60" width="150" height="40"/><text x="545" y="84">LEG_LOGGED</text></g>
+    <g class="st"><rect x="230" y="150" width="150" height="40"/><text x="305" y="174">continue driving</text></g>
+
+    <path class="tl" d="M150,40 C185,40 195,40 230,40"/>
+    <path class="tl" d="M380,32 C420,25 440,20 470,20"/>
+    <path class="tl" d="M380,48 C420,60 440,72 470,80"/>
+    <path class="tl" d="M545,40 C545,90 400,150 380,165"/>
+    <path class="tl" d="M545,100 C545,130 400,155 380,168"/>
+    <path class="tl" d="M300,150 C280,120 200,60 150,40"/>
+
+    <text class="tlabel" x="190" y="30">all-3-sensor patch, debounced</text>
+    <text class="tlabel" x="425" y="10">marker ID unseen on SD</text>
+    <text class="tlabel" x="425" y="105">marker ID already known</text>
+    <text class="tlabel" x="440" y="130">OK</text>
+    <text class="tlabel" x="230" y="100">OK</text>
+    <text class="tlabel" x="180" y="90">resume line-follow / manual drive</text>
+  </svg>
+  </div>
+
+  <hr class="sep">
+
+  <h2>Function Reference</h2>
+
+  <h3 id="ref-sd-card">sd_card.h (global HAL driver)</h3>
+  <div class="func-card">
+    <h4>sd_card_init()</h4>
+    <p>Full bring-up sequence: CMD0 (idle) → CMD8 (voltage range check, detects SD v2) → ACMD41
+    (polled init) → CMD58 (reads OCR, detects SDSC vs. SDHC/SDXC addressing via the CCS bit). Runs at
+    a slow SPI clock during bring-up, switches to full speed on success. Returns
+    <code class="inline">SD_OK</code> or a specific <code class="inline">SD_ERR_*</code> code, the
+    same 0-on-success convention used throughout the rest of the HAL
+    (<code class="inline">i2c.h</code>, <code class="inline">mpu6050.h</code>).</p>
+  </div>
+  <div class="func-card">
+    <h4>sd_read_block(block_num, buf) / sd_write_block(block_num, buf)</h4>
+    <p>512-byte block transfers via CMD17/CMD24. Every caller thinks purely in block numbers — a
+    single internal helper, <code class="inline">sd_block_to_addr_()</code>, hides whether the
+    attached card actually wants byte addressing (SDSC) or block addressing (SDHC/SDXC).</p>
+  </div>
+
+  <h3 id="ref-sonar">sonar_poll.h (project-local)</h3>
+  <div class="func-card">
+    <h4>sonar_distance_cm_blocking()</h4>
+    <p>Bit-bangs a 10&micro;s trigger pulse, then busy-waits on the raw ECHO pin level to time the
+    return pulse — no interrupts, no Timer1 involvement. Returns distance in centimeters, or
+    <code class="inline">0xFFFF</code> on timeout (no echo / out of range). Blocking for up to ~38&nbsp;ms
+    in the worst case, which is why callers poll it on an interval rather than every loop iteration.</p>
+  </div>
+
+  <h3 id="ref-ui">ui.h (project-local)</h3>
+  <div class="func-card">
+    <h4>ui_poll_buttons()</h4>
+    <p>Call once per main-loop iteration. Reads the resistor-ladder ADC pin, debounces it, and
+    edge-detects presses. UP gets special handling: a short press navigates menus as usual, but
+    holding it for 5 full seconds enters the Settings menu (blocked while
+    <code class="inline">UI_RUNNING</code> or <code class="inline">UI_TEACH_MODE_DRIVE</code>, exactly
+    as in the original reference sketch) — ported using real elapsed time from
+    <code class="inline">timer_ms_now()</code> rather than a fixed loop-count guess.</p>
+  </div>
+  <div class="func-card">
+    <h4>Hook functions main.c must provide</h4>
+    <p><code class="inline">ui_hook_start_leg</code>, <code class="inline">ui_hook_stop_motors</code>,
+    <code class="inline">ui_hook_resume_motors</code>, <code class="inline">ui_hook_stop_and_interrupt</code>,
+    <code class="inline">ui_hook_enter_teach_drive</code>, <code class="inline">ui_hook_compute_all_routes</code>,
+    <code class="inline">ui_hook_erase_site</code>, <code class="inline">ui_hook_get_time_ms</code>.
+    This split keeps <code class="inline">ui.h</code> owning only menu/screen state — it never touches
+    motors, SD, or the gyro directly, which is what let it be proven standalone in
+    <code class="inline">UI_TEST</code> before any driving logic existed.</p>
+  </div>
+
+  <h3 id="ref-main">main.c (combined entrypoint)</h3>
+  <div class="func-card">
+    <h4>delivery_handle_junction_arrival(decoded_id, marker_ok)</h4>
+    <p>The runtime counterpart to teach mode's recording step. Verifies the marker's decoded ID
+    matches what the precomputed route expected to find at this point (a mismatch is treated as a
+    fault and halts, never guessed past); looks up the exit arm toward the next hop; resolves the
+    turn via <code class="inline">resolve_turn_degrees()</code>; executes it via the already-validated
+    <code class="inline">turn_to_angle_gyro()</code>; then advances
+    <code class="inline">g_entry_arm</code>/<code class="inline">g_current_junction_id</code> for the
+    next arrival using the just-resolved arm's <code class="inline">destArm</code> value — known in
+    software, never sensed.</p>
+  </div>
+  <div class="func-card">
+    <h4>teach_handle_junction_arrival(decoded_id, marker_ok)</h4>
+    <p>The teach-mode counterpart. Distinguishes a never-before-seen marker ID (creates a new
+    junction record) from a known ID reached via a new physical leg (adds a new arm to an existing
+    record). Either way, it writes the arm's heading — captured via continuous signed gyro
+    integration since the last reference point, not a single discrete pivot — to <em>both</em> ends
+    of the edge, since the graph is undirected: the newly arrived junction gets a new arm pointing
+    back at the previous one, and the previous junction's record is updated to point forward at this
+    one.</p>
+  </div>
+  <div class="func-card">
+    <h4>Main loop priority rules</h4>
+    <ol>
+      <li>Sensors are read exactly once per iteration, shared by line-following and marker decoding.</li>
+      <li>While a marker is mid-decode, normal left/right steering is suspended; only the middle
+      sensor continues to drive forward motion.</li>
+      <li>Junction-arrival detection is independent of marker-decode state and always takes priority
+      — an incomplete marker at the moment of arrival is a fault, not a guess.</li>
+      <li>Obstacle checks run on a 200&nbsp;ms interval, not every iteration, since a single sonar
+      read can block for tens of milliseconds.</li>
+      <li>Driving logic (line-follow, marker decode, junction handling, obstacle polling) only runs
+      while the UI is in <code class="inline">UI_RUNNING</code> or
+      <code class="inline">UI_TEACH_MODE_DRIVE</code> — menus and driving never interleave.</li>
+    </ol>
+  </div>
+
+</main>
+</div>
+</body>
+</html>

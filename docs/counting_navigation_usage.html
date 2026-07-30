@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ward Runner — Counting-Based Navigation</title>
+<style>
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1c1a16; --panel:#26231d; --text:#ece6d9; --muted:#b9b09b; --accent:#c9a24a; --border:#443f34; --code-bg:#141310; --code-text:#e8dcc0; }
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#faf7ef; --panel:#ffffff; --text:#2b2620; --muted:#5a5344; --accent:#8a5a1e; --border:#ddd3ba; --code-bg:#2b2620; --code-text:#eee3c8; }
+  }
+  :root[data-theme="dark"] { --bg:#1c1a16; --panel:#26231d; --text:#ece6d9; --muted:#b9b09b; --accent:#c9a24a; --border:#443f34; --code-bg:#141310; --code-text:#e8dcc0; }
+  :root[data-theme="light"] { --bg:#faf7ef; --panel:#ffffff; --text:#2b2620; --muted:#5a5344; --accent:#8a5a1e; --border:#ddd3ba; --code-bg:#2b2620; --code-text:#eee3c8; }
+
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--text); }
+  body { font-family: Georgia, 'Times New Roman', serif; line-height:1.6; }
+  h1, h2, h3, h4 { font-family: 'Bookman Old Style', Georgia, serif; color:var(--text); }
+  h1 { font-size:1.9rem; margin:0 0 .25rem; }
+  h2 { font-size:1.4rem; border-bottom:2px solid var(--accent); padding-bottom:.3rem; margin-top:2.5rem; }
+  h3 { font-size:1.15rem; color:var(--accent); margin-top:1.8rem; }
+  h4 { font-size:1rem; margin-bottom:.3rem; }
+  p, li { color:var(--text); }
+  .subtitle { color:var(--muted); font-size:1rem; margin-bottom:1.5rem; }
+
+  .layout { display:flex; min-height:100vh; }
+  nav#navbar {
+    width:230px; flex-shrink:0; background:var(--panel); border-right:1px solid var(--border);
+    padding:1.2rem 1rem; position:sticky; top:0; align-self:flex-start; height:100vh; overflow-y:auto;
+  }
+  nav#navbar .brand { font-family:'Bookman Old Style', Georgia, serif; font-weight:bold; font-size:1.05rem; margin-bottom:1rem; color:var(--accent); }
+  nav#navbar a { display:block; color:var(--text); text-decoration:none; font-size:.92rem; padding:.32rem 0; border-left:3px solid transparent; padding-left:.6rem; }
+  nav#navbar a:hover { border-left-color:var(--accent); color:var(--accent); }
+  nav#navbar .section-label { color:var(--muted); font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; margin:1rem 0 .2rem; }
+
+  main { flex:1; min-width:0; padding:2.2rem 3rem 5rem; max-width:900px; }
+
+  code, pre, .mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+  pre {
+    background:var(--code-bg); color:var(--code-text); padding:1rem 1.2rem; border-radius:6px;
+    overflow-x:auto; font-size:.85rem; line-height:1.5; max-width:100%;
+  }
+  code.inline { background:var(--code-bg); color:var(--code-text); padding:.1rem .35rem; border-radius:4px; font-size:.85em; }
+  table { border-collapse:collapse; width:100%; margin:1rem 0; font-size:.92rem; }
+  th, td { border:1px solid var(--border); padding:.5rem .7rem; text-align:left; vertical-align:top; }
+  th { background:var(--panel); }
+  .callout { background:var(--panel); border-left:4px solid var(--accent); padding:.9rem 1.1rem; margin:1.2rem 0; border-radius:0 4px 4px 0; }
+  .callout.why { border-left-color:#7a9e6e; }
+  .callout.warn { border-left-color:#c0604a; }
+  .func-card { border:1px solid var(--border); border-radius:6px; padding:1rem 1.2rem; margin:1rem 0; background:var(--panel); }
+  .func-card h4 { margin-top:0; }
+  .diagram-wrap { overflow-x:auto; background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:1rem; margin:1.2rem 0; }
+  svg text { font-family: ui-monospace, monospace; }
+  .file-badge { display:inline-block; background:var(--accent); color:var(--bg); font-family:ui-monospace,monospace; font-size:.78rem; padding:.15rem .5rem; border-radius:4px; margin-bottom:.6rem; }
+  hr.sep { border:none; border-top:1px solid var(--border); margin:2.5rem 0; }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav id="navbar">
+  <div class="brand">Ward Runner Firmware</div>
+  <a href="#overview">Overview</a>
+  <a href="#why">Why This Replaced ID Decoding</a>
+
+  <div class="section-label">Teach Mode</div>
+  <a href="#teach-unchanged">What stays the same</a>
+
+  <div class="section-label">Compute Routes</div>
+  <a href="#turn-plan">Turn plan, not a path of IDs</a>
+  <a href="#anchors">Anchor junctions</a>
+
+  <div class="section-label">Delivery</div>
+  <a href="#delivery-flow">Screen flow</a>
+  <a href="#hit-detection">Junction-hit detection</a>
+  <a href="#turn-artifact">Turn-artifact filtering</a>
+  <a href="#anchor-correction">Anchor self-correction</a>
+
+  <div class="section-label">Reference</div>
+  <a href="#ref-graph">graph.h — TurnPlan / build_turn_plan</a>
+  <a href="#ref-eeprom">eeprom_storage.h — turn plan storage</a>
+  <a href="#ref-main">main.c — delivery loop</a>
+  <a href="#troubleshooting">Troubleshooting</a>
+</nav>
+
+<main>
+  <h1 id="overview">Counting-Based Navigation</h1>
+  <p class="subtitle">Delivery no longer decodes a junction ID. It counts junction crossings and reads a precomputed turn plan.</p>
+
+  <p>This document covers the navigation rework that replaced ID-decode-based delivery. Teach mode is
+  unchanged — it still reads junction ID markers to build the graph. What changed is everything
+  downstream of that: <code class="inline">Compute Routes</code> now bakes a BFS path down into a
+  flat list of "which arm to turn at the 1st junction you hit, the 2nd, the 3rd, ...", and the
+  delivery loop only ever asks one question at each junction — <em>did I just cross one?</em> — never
+  <em>which one is this?</em></p>
+
+  <div class="callout">
+    <strong>Same split as before, one side simplified.</strong> Routing (which junctions to visit)
+    and turning (which way to turn) are still two separate mechanisms — that hasn't changed. What
+    changed is how the robot knows <em>where along the route</em> it currently is: previously by
+    decoding an ID at every junction, now by counting how many junctions it has physically crossed
+    since starting the leg. The graph itself, built by teach mode, is still fully ID-keyed — ids just
+    stop mattering the instant a route is computed.
+  </div>
+
+  <h2 id="why">Why This Replaced ID Decoding</h2>
+  <div class="callout warn">
+    <p>Junction ID decoding depends on <code class="inline">marker.h</code> reading a sequence of
+    small tab edges cleanly at driving speed, which in turn depends on tight per-session sensor
+    calibration. In practice this proved unreliable — hardware logs repeatedly showed
+    <code class="inline">"!! Teach: junction reached but marker did not decode."</code> even under
+    reasonable driving conditions, and a failed decode during an actual delivery has no good recovery
+    (the old code simply halted the robot as <code class="inline">UI_INTERRUPTED</code>).</p>
+    <p>Counting removes the failure mode entirely from the delivery path. All-three-sensors-active is
+    a much coarser, much more reliable signal than a multi-bit tab pattern — it's the same detector
+    that already triggered marker decoding in the old design, just no longer paired with a decode
+    step afterward.</p>
+  </div>
+
+  <hr class="sep">
+
+  <h2 id="teach-unchanged">Teach Mode — Also No Longer Decodes an ID</h2>
+  <div class="callout warn">
+    <strong>Update: this section originally said teaching was unchanged. It's not, anymore.</strong>
+    Once delivery stopped needing junction ids, there was no reason left for teach mode to physically
+    encode and read one either — see <code class="inline">docs/teach_mode_usage.md</code>'s
+    "Junction IDs are now auto-assigned" section for the full walkthrough. Summary: junction ids are
+    auto-assigned sequentially (0, 1, 2, ... in discovery order) instead of decoded from a tab marker,
+    physical tab markers are no longer needed on the track at all, and every junction crossing during
+    teaching shows a picker (<code class="inline">"New"</code> vs. an already-taught junction id) so
+    the operator can explicitly close a loop back to a known junction — something the robot can no
+    longer infer on its own without a marker to read.
+  </div>
+  <p>What's genuinely unchanged: the technician still drives with UP/DOWN, still hand-pivots through
+  the explicit arrival&nbsp;→&nbsp;start-pivot&nbsp;→&nbsp;finish-pivot flow once a crossing is
+  confirmed, and the graph itself still writes
+  <code class="inline">armHeading[]</code>/<code class="inline">destJunction[]</code>/
+  <code class="inline">destArm[]</code> records exactly as before. Only the question "which junction
+  id is this?" changed from "decode it" to "assign the next free one, or ask the operator to pick an
+  existing one."</p>
+
+  <hr class="sep">
+
+  <h2 id="turn-plan">Compute Routes — Turn Plan, Not a Path of IDs</h2>
+  <p>Previously, <code class="inline">Compute Routes</code> ran BFS once per destination and stored
+  the resulting path as a plain sequence of junction ids
+  (<code class="inline">[home, 7, 12, dest]</code>). Delivery then decoded an id at each junction and
+  looked it up against that path.</p>
+  <p>Now, <code class="inline">Compute Routes</code> still runs the exact same BFS
+  (<code class="inline">bfs_find_route()</code>, untouched) — but immediately converts its output into
+  a <code class="inline">TurnPlan</code>: for each hop along the path, which arm to exit through AND
+  the actual gyro turn angle for that hop, read directly from the destination junction's
+  <code class="inline">armHeading[]</code> (the arm pointing back the way the robot came — exactly the
+  value teach mode recorded pivoting to reach it). The path itself is discarded once the plan is
+  built; delivery never sees a junction id again.</p>
+  <pre>BFS path:      [home=0, 1, 2]
+TurnPlan:      hopCount     = 2
+               exitArm      = [0, 0]    <span style="color:var(--muted)">// arm to take at hop 0, 1</span>
+               turnDegrees  = [70, 79]  <span style="color:var(--muted)">// armHeading recorded when each hop was taught, applied as-is</span>
+               isAnchor     = [0, 1]    <span style="color:var(--muted)">// hop 1 (junction 2) is the destination</span>
+               anchorId     = [-, 2]</pre>
+  <p>At delivery time, hop 0 is the <em>first</em> junction crossed after leaving home — home itself
+  is never counted as a hit, matching how the robot starts already docked there, not arriving at it.</p>
+
+  <div class="callout warn">
+    <strong>armHeading is incremental, not absolute — fixed after a real hardware bug.</strong> An
+    earlier version computed each turn as <code class="inline">armHeading[exit] -
+    armHeading[entry] + 180</code> (a formula designed to avoid needing a full directional graph —
+    see <code class="inline">graph.h</code>'s <code class="inline">resolve_turn_degrees()</code>,
+    still present but no longer used by <code class="inline">build_turn_plan()</code>). That formula
+    assumed <code class="inline">armHeading</code> was measured against a shared absolute reference,
+    but teach mode actually resets its gyro accumulator fresh before every single pivot — each
+    recorded value is the incremental amount the operator turned <em>at that moment</em>, relative to
+    whatever direction the robot happened to be facing. Subtracting two such values and adding 180°
+    produced a spurious ~180° turn at every straight-through hop, confirmed on real hardware even with
+    correctly-taught ~70-80° angles. The fix: apply each hop's recorded <code class="inline">armHeading</code>
+    directly as the turn amount — no subtraction, no correction — since
+    <code class="inline">turn_to_angle_gyro()</code> already turns relative to current heading, which
+    is exactly what an incremental value needs.
+  </div>
+
+  <h3 id="anchors">Anchor Junctions</h3>
+  <p>A hop is marked as an <strong>anchor</strong> if the junction it lands on is either the route's
+  final destination, or a taught dead-end (<code class="inline">numArms == 1</code>). Anchors matter
+  because they're the only points along a route where the robot's true position is independently
+  knowable without decoding anything — a dead-end can only be one specific junction, and the
+  destination is definitionally where the route ends. Every other hop is trusted purely by count.</p>
+
+  <hr class="sep">
+
+  <h2 id="delivery-flow">Delivery Screen Flow</h2>
+  <table>
+    <tr><th>Trigger</th><th>Screen (2×16)</th><th>Result</th></tr>
+    <tr><td>Leg starts</td><td><code class="inline">From: Home</code> / destination name</td><td>Turn plan loaded from EEPROM, hop counter reset to 0</td></tr>
+    <tr><td>All-3-sensor junction hit, debounced</td><td><code class="inline">Turning...</code></td><td>Robot coasts forward briefly, stops, pivots under motor+gyro control by <code class="inline">turnDegrees[hop]</code>, then resumes automatically — no button press</td></tr>
+    <tr><td>Turn completes</td><td><code class="inline">Delivering...</code></td><td>Hop counter increments; straight-line driving resumes automatically</td></tr>
+    <tr><td>Hop count reaches the plan's total</td><td><code class="inline">Received</code> / <code class="inline">OK to confirm</code></td><td>Arrived-confirm flow, now with a continuous buzzer (see below) until OK is pressed</td></tr>
+    <tr><td>OK pressed at arrived-confirm, more pre-selected destinations remain</td><td><code class="inline">From: Home</code> / next destination name</td><td>Buzzer stops, next pre-selected leg starts automatically — no "add another?" prompt</td></tr>
+    <tr><td>CANCEL during driving</td><td>interrupted / resume options</td><td>Same interrupt-and-resume flow as before, unchanged</td></tr>
+  </table>
+
+  <div class="callout">
+    <strong>Arrival buzzer — continuous beeping until acknowledged.</strong> Per an explicit lecturer
+    requirement for an audible arrival notification. A bare 2-lead piezo disc can't produce speech
+    (no built-in driver chip, no way to synthesize the simultaneous time-varying frequency bands human
+    speech needs) — it can only be toggled on/off in software at a chosen pitch. The new
+    <code class="inline">buzzer.h</code> HAL driver (<code class="inline">~/Bare_Metal/hal/avr/arduino-uno/drivers/buzzer.h</code>)
+    drives the piezo on D7/PD7 (freed by the SD card's removal — storage moved to internal EEPROM
+    earlier in this project) via Timer2 CTC, toggling the pin directly in the ISR
+    (<code class="inline">TIMER2_COMPA_vect</code>) rather than through the hardware OC2 pin, since
+    PD7 isn't a Timer2 output pin — this makes the approach reusable for a piezo on <em>any</em> GPIO,
+    not just the two pins Timer2 can drive natively. <code class="inline">buzzer_on()</code>/
+    <code class="inline">buzzer_off()</code> set a single flag the ISR checks each tick;
+    <code class="inline">buzzer_set_tone(hz)</code> retunes <code class="inline">OCR2A</code> for a
+    different pitch if needed. Behavior: the main loop (main.c, right after
+    <code class="inline">ui_poll_buttons()</code>) toggles the buzzer on/off every 500ms for as long as
+    <code class="inline">ui.state == UI_ARRIVED_CONFIRM</code>, using
+    <code class="inline">timer_ms_now()</code> — deliberately not <code class="inline">_delay_ms()</code>,
+    which would block button polling and watchdog petting for the entire wait. The instant OK is
+    pressed and the state changes, the buzzer is forced off. This is genuinely continuous (matching a
+    real delivery scenario — someone has to actually receive the item), not a fixed 3-beep pattern; a
+    demo can just press OK immediately after the first beep or two if a shorter demonstration is
+    preferred.
+  </div>
+
+  <div class="callout warn">
+    <strong>Turns are motor+gyro driven at delivery time — manual hand pivots are teach mode ONLY.</strong>
+    This is a reversal from an earlier version of this document and an earlier version of the
+    firmware, which made every turn (teach mode and delivery alike) a stop-and-wait-for-a-human step.
+    Confirmed on hardware as the wrong behavior for delivery — a real delivery run must be unattended.
+    <code class="inline">delivery_handle_junction_hit()</code> now calls a project-local
+    <code class="inline">delivery_turn_with_line_reacquire()</code> (main.c), using a turn angle
+    precomputed offline by <code class="inline">build_turn_plan()</code> (see below) — not a live
+    lookup, and no button wait.
+  </div>
+
+  <div class="callout warn">
+    <strong>Gyro dead-reckoning alone doesn't reliably land back on the tape — fixed with a
+    sensor-interrupt turn.</strong> Confirmed on hardware: even with a correctly-taught turn angle,
+    small calibration/measurement error means the commanded angle gets the robot CLOSE to
+    realigned, but not reliably exactly back on the line — and once off by even a few degrees,
+    continuing to trust the gyro all the way to the target angle has no way to self-correct.
+    <code class="inline">delivery_turn_with_line_reacquire()</code> (main.c) reimplements
+    <code class="inline">turn_gyro.h</code>'s pivot loop locally (rather than modifying the shared,
+    project-agnostic HAL driver, which has no IR pin knowledge) and polls
+    <code class="inline">ir_mid_active()</code> every tick once at least
+    1/<code class="inline">TURN_MIN_ANGLE_FRACTION</code> of the target angle has been turned
+    (guards against falsely stopping on the OLD tape segment the robot just arrived on, before it's
+    actually swung clear of it) — the instant the MIDDLE sensor sees tape, the turn stops
+    immediately, rather than continuing to the full commanded angle. The full angle is still a
+    fallback (if the tape is genuinely never seen, e.g. taught angle was badly off), and the existing
+    <code class="inline">TURN_TIMEOUT_MS</code> safety cap still applies. After the turn returns
+    (either way), <code class="inline">delivery_handle_junction_hit()</code> deliberately does NOT
+    call <code class="inline">motor_forward()</code> before returning — the very next main-loop
+    tick's <code class="inline">line_follow_step(l, m, r)</code> call makes the first steering
+    decision based on live sensor state.
+  </div>
+
+  <div class="callout warn">
+    <strong>Middle-sensor-only stop condition — a stricter fix after the first attempt still lost the line.</strong>
+    An earlier version stopped the turn on ANY sensor (<code class="inline">l || m || r</code>), which
+    let an outer sensor catch the tape at a shallow, barely-grazing angle — far from actually
+    centered. UART tracing (<code class="inline">line_follow_trace()</code>, main.c) confirmed on
+    hardware that handing off to <code class="inline">line_follow_step()</code>'s gentle differential
+    correction from that far off-axis wasn't strong enough to recover — the robot drifted the rest of
+    the way off the tape instead of settling onto it, oscillating on right-only detection with the
+    middle sensor never going active again. Requiring <code class="inline">ir_mid_active()</code>
+    specifically keeps the turn spinning at full gyro power (a sharper, more decisive turn, not a
+    gentle correction) until the tape is roughly centered under the robot, matching what
+    line-following actually needs to take over cleanly.
+  </div>
+
+  <div class="callout warn">
+    <strong>Losing the line again right after reacquiring it — fixed in line_follow_step() itself.</strong>
+    Confirmed on hardware: the sensor that triggers <code class="inline">delivery_turn_with_line_reacquire()</code>'s
+    early stop is often just one sensor catching an edge of the tape mid-rotation, not a centered
+    hit — so on the very next tick, as the robot continues settling, that same sensor can go dark
+    again before line-following has fully corrected. <code class="inline">line_follow_step()</code>'s
+    all-sensors-dark branch used to always respond by driving straight, regardless of what the robot
+    was doing a moment before — which cancelled the correction that was already in progress and drove
+    it off the tape instead of onto it. Fixed: that branch now checks
+    <code class="inline">g_last_active</code> (the same <code class="inline">TrackHistory</code> enum
+    already used by the all-3-active recovery branch) and keeps applying whichever steering direction
+    was already committed to — only actually driving straight if the robot was already centered. This
+    lets a partial/edge sensor hit "stick" through a brief gap instead of snapping back to straight
+    and losing the tape.
+  </div>
+
+  <div class="callout warn">
+    <strong>Robot went completely still right when the middle sensor found the line — fixed with a
+    missing branch.</strong> <code class="inline">line_follow_step()</code>'s if/else chain had no
+    case at all matching "middle sensor active, both outer sensors dark" (<code class="inline">L=0
+    M=1 R=0</code>) — every existing branch checked <code class="inline">m</code> only as part of
+    <code class="inline">!m</code> or <code class="inline">l&amp;&amp;m&amp;&amp;r</code>
+    combinations, so that exact pattern fell through the whole chain doing nothing, leaving the
+    motors in whatever state the previous tick left them (frequently fully stopped, immediately
+    after <code class="inline">delivery_turn_with_line_reacquire()</code>'s own stop condition —
+    <code class="inline">ir_mid_active()</code> — is exactly that pattern). Confirmed on hardware:
+    the turn would correctly find the line, then the robot would just sit there. Fixed by adding a
+    dedicated branch: middle sensor active (checked before the all-3-active case, which still gets
+    its own dedicated scan-recovery handling) always drives straight, since it's the clearest "on
+    track, centered" signal available.
+  </div>
+
+  <div class="callout warn">
+    <strong>Regression from the fix above: M+R / M+L (middle plus one side) also drove straight
+    instead of correcting — fixed by restricting the middle-only branch to TRUE middle-only.</strong>
+    The branch added above was originally <code class="inline">else if (m)</code> with no check on
+    <code class="inline">l</code>/<code class="inline">r</code> at all, so it ALSO caught
+    <code class="inline">L=0 M=1 R=1</code> and <code class="inline">L=1 M=1 R=0</code> before the
+    real <code class="inline">l&amp;&amp;!r</code> / <code class="inline">r&amp;&amp;!l</code>
+    steering branches ever got a chance to run — confirmed on hardware as the robot driving straight
+    through a genuine drift (middle+one-side is still an off-center reading, not "definitely
+    centered") instead of applying the same correction it already correctly applies for that side
+    when the middle sensor is dark. Fixed: the branch is now <code class="inline">m &amp;&amp; !l
+    &amp;&amp; !r</code>, so any reading with a side sensor active — with or without the middle also
+    active — falls through to the existing, unchanged <code class="inline">l&amp;&amp;!r</code> /
+    <code class="inline">r&amp;&amp;!l</code> steering logic.
+  </div>
+
+  <div class="callout warn">
+    <strong>Line-follow rewritten as a proportional (P) controller — the fixed-correction
+    bang-bang scheme kept trading one failure mode for another.</strong> Even after the fixes above,
+    a fixed two-speed (full/slow) correction was either too weak to actually turn (motors stall below
+    <code class="inline">SPEED_FLOOR</code>) or, once strong enough to move at all, too strong to
+    stop AT center — confirmed on hardware: the robot would correct, overshoot past the tape onto the
+    opposite side, correct back the other way, and oscillate across the tape instead of tracking it,
+    eventually drifting onto the wrong part of the track entirely. With only 3 binary IR sensors
+    there's no continuous error signal, so this isn't full PID — but the 5 physically meaningful
+    on-track sensor patterns (<code class="inline">line_follow_error()</code>, main.c) still form a
+    coarse gradient from "hard right of tape" to "hard left of tape"
+    (<code class="inline">-2, -1, 0, 1, 2</code>), and scaling the steering correction by that
+    magnitude (<code class="inline">line_follow_apply_error()</code>,
+    <code class="inline">LINE_FOLLOW_ERROR_GAIN</code> PWM units per unit of error, both motor
+    speeds clamped to <code class="inline">[SPEED_FLOOR, 255]</code>) fixes both failure modes at
+    once: a small drift gets a gentle nudge, a hard drift gets a stronger pull, and the correction
+    magnitude was verified against the two branches already confirmed correct on hardware earlier
+    this session (<code class="inline">l&amp;&amp;!r</code> → motor_a slow/motor_b fast,
+    <code class="inline">r&amp;&amp;!l</code> → the reverse) so the physical direction stayed
+    right. The all-3-active scan-recovery and all-dark direction-persistence branches are unchanged
+    — proportional control only applies to genuine on-track readings, which is where the drift was
+    actually happening.
+  </div>
+
+  <div class="callout warn">
+    <strong>Hardware fact: this chassis's motors do not turn at all below a real PWM floor — the
+    whole speed system was redesigned around that.</strong> Confirmed on hardware across a wide
+    sweep: below roughly 170 (of 255), the motors simply do not turn, full stop — not "slow," not
+    "weak," genuinely stalled. This threshold drifts UP as the battery drains. Two consequences that
+    used to bite independently before this was understood as a hard floor rather than something to
+    tune around:
+    <ul>
+      <li><code class="inline">g_slow_steer_speed</code>/<code class="inline">g_scan_speed</code>
+      were originally large percentage cuts from full speed (<code class="inline">*180/210</code>,
+      later <code class="inline">*180/255</code>) — at any real base speed this put them low enough
+      to land below the floor, so the "slow" side of a differential turn would audibly try to move
+      but not actually turn, even though full-speed gyro pivots always worked fine. Fixed: both are
+      now small FIXED offsets below <code class="inline">g_line_speed</code>
+      (<code class="inline">SLOW_STEER_OFFSET</code>/<code class="inline">SCAN_SPEED_OFFSET</code>,
+      8 each by default), and both are clamped to never drop below
+      <code class="inline">SPEED_FLOOR</code> (170) regardless of how low the base speed is set.</li>
+      <li>Settings → "Set Speed" used to expose a raw 0-255 value directly, which let the operator
+      pick a base speed low enough to fall below the floor — a value that would then silently do
+      nothing at all, with no way to tell from the UI alone. Fixed: Set Speed now exposes 10 discrete
+      <strong>levels</strong> instead (<code class="inline">speed_level_to_raw()</code>, main.c),
+      level 1 = <code class="inline">SPEED_FLOOR</code> (170) and level 10 ≈ 251, evenly stepped —
+      every selectable level is guaranteed to actually move the robot, and raising the level as the
+      battery drains is exactly the manual adjustment this was designed to support.</li>
+    </ul>
+    Teach mode also no longer has its own separate drive speed
+    (<code class="inline">g_teach_drive_speed</code> removed) — it's manually driven with UP/DOWN,
+    same as normal line-following, so there was never a reason for it to run at a different speed
+    than <code class="inline">g_line_speed</code>.
+  </div>
+
+  <h3 id="hit-detection">Junction-Hit Detection and the Coast Delay</h3>
+  <p><code class="inline">junction_arrival_update(l, m, r)</code> is unchanged: all three IR sensors
+  active for <code class="inline">JUNCTION_DEBOUNCE_LOOPS</code> = 5 consecutive 10&nbsp;ms main-loop
+  ticks (50&nbsp;ms) before it reports a hit. What changed is what happens the instant it fires — the
+  sensors sit ahead of the wheels on this chassis (confirmed on hardware, roughly 10&nbsp;cm), so
+  pivoting the moment the debounce fires would turn with the wheels still short of the junction's
+  actual center. <code class="inline">delivery_handle_junction_hit()</code> now keeps driving forward
+  for <code class="inline">JUNCTION_COAST_MS</code> (300&nbsp;ms, tuned against this chassis's
+  sensor-to-wheel offset and delivery speed) before stopping to turn. If the robot still visibly
+  overshoots or undershoots the junction center, this constant is the first thing to adjust.</p>
+
+  <h3 id="turn-artifact">Turn-Artifact Filtering</h3>
+  <p>A physical turn briefly saturating all three sensors could otherwise be miscounted as an extra
+  junction. <code class="inline">JUNCTION_SWEEP_MAX_LOOPS</code> = 40 ticks (400&nbsp;ms) bounds this:
+  if all three sensors stay active longer than that — far longer than a real crossing (or the
+  <code class="inline">JUNCTION_COAST_MS</code> coast) takes — the debounce counter is clamped and the
+  window is never allowed to fire a hit. Since delivery turns are motor-driven and synchronous now
+  (the whole pivot happens inside one call to <code class="inline">delivery_handle_junction_hit()</code>,
+  which returns only once the turn is done), there is no separate "mid-turn" main-loop state to guard
+  against during delivery — the sweep timeout is the only guard needed there. Widening turn curvature
+  physically (a broader arc rather than a sharp pivot) still matters for reducing how long sensors
+  stay saturated during any accidental manual interference, but is no longer load-bearing the way it
+  was when every turn was a human pivot.</p>
+
+  <h3 id="anchor-correction">Anchor Self-Correction</h3>
+  <p>When the hop about to be reported is an anchor, the delivery loop logs it explicitly over UART
+  (<code class="inline">"Delivery: anchor confirmed at hop N (junction ID)"</code>) before showing the
+  turn screen. This is a visibility/logging step today — the anchor's recorded id and expected hop
+  index are already known to be correct by construction (the counter simply reached the index the
+  plan says the anchor lives at), so there's nothing to numerically correct in the common case; the
+  log line exists so a drifted count would be <em>visible</em> (an anchor firing at the wrong hop
+  number, or a delivery running past its expected hop count without ever hitting the anchor) rather
+  than silently wrong.</p>
+
+  <hr class="sep">
+
+  <h2>Function Reference</h2>
+
+  <h3 id="ref-graph">graph.h — TurnPlan / build_turn_plan()</h3>
+  <div class="func-card">
+    <span class="file-badge">graph.h</span>
+    <h4>TurnPlan</h4>
+    <p><code class="inline">hopCount</code>, <code class="inline">exitArm[MAX_JUNCTIONS]</code>,
+    <code class="inline">turnDegrees[MAX_JUNCTIONS]</code> (int16, gyro angle),
+    <code class="inline">isAnchor[MAX_JUNCTIONS]</code>,
+    <code class="inline">anchorJunctionId[MAX_JUNCTIONS]</code> — 41 bytes. One instance per taught
+    destination, persisted via <code class="inline">eeprom_storage_read/write_turnplan()</code>.
+    Defined ahead of <code class="inline">eeprom_storage.h</code>'s <code class="inline">#include</code>
+    in this file, same ordering reason <code class="inline">Junction</code> is.</p>
+  </div>
+  <div class="func-card">
+    <span class="file-badge">graph.h</span>
+    <h4>build_turn_plan(path, path_len, out)</h4>
+    <p>Walks a BFS-produced path (as returned by <code class="inline">bfs_find_route()</code>) into a
+    <code class="inline">TurnPlan</code>: for each consecutive pair of junctions
+    <code class="inline">(from_id, to_id)</code> in the path, resolves the exit arm at
+    <code class="inline">from_id</code> via the existing <code class="inline">find_exit_arm()</code>,
+    then reads <code class="inline">to_id</code>'s own record and finds ITS arm pointing back to
+    <code class="inline">from_id</code> (also via <code class="inline">find_exit_arm()</code>, just
+    called the other direction) — that arm's <code class="inline">armHeading</code> value, taken
+    directly with no further math, is the hop's turn angle. This is exactly the value
+    <code class="inline">teach_finish_turn_measure()</code> wrote when that leg was taught (it always
+    records on the ARRIVING junction's record, at the arm pointing back the way it came), so
+    <code class="inline">build_turn_plan()</code> is reading the same physically-measured pivot back
+    out unchanged. Marks a hop as an anchor if it's the path's last hop or the landing junction has
+    <code class="inline">numArms == 1</code>. Returns 0 if any hop's arm can't be resolved — the same
+    graph/path-mismatch failure mode <code class="inline">find_exit_arm()</code> itself guards
+    against. Pure post-processing over BFS's existing output; the BFS algorithm itself is untouched.</p>
+  </div>
+
+  <h3 id="ref-eeprom">eeprom_storage.h — Turn Plan Storage</h3>
+  <p>Replaces the old raw-path route storage. Same manual byte-packing convention as
+  <code class="inline">eeprom_storage_read/write_junction()</code>, no dependence on struct padding:</p>
+  <table>
+    <tr><th>Function</th><th>Notes</th></tr>
+    <tr><td><code class="inline">eeprom_storage_read_turnplan(destIdx, out)</code></td><td>Reads one 42-byte <code class="inline">TurnPlan</code> record by destination index.</td></tr>
+    <tr><td><code class="inline">eeprom_storage_write_turnplan(destIdx, plan)</code></td><td>Writes one; called once per destination inside <code class="inline">ui_hook_compute_all_routes()</code>.</td></tr>
+  </table>
+  <p><code class="inline">EEPROM_ROUTE_ENTRY_SIZE</code> grew from the original 9 bytes (raw path) to
+  41 bytes (<code class="inline">TurnPlan</code> without the angle field) and now 41 bytes including
+  the 16-bit <code class="inline">turnDegrees[]</code> array added when delivery turns moved back to
+  motor+gyro control. The compile-time <code class="inline">eeprom_storage_fits_</code> assertion
+  confirmed this still comfortably fits the 1&nbsp;KB internal EEPROM budget (roughly 420 of 1024
+  bytes used across the whole layout).</p>
+
+  <h3 id="ref-main">main.c — Delivery Loop</h3>
+  <div class="func-card">
+    <span class="file-badge">main.c</span>
+    <h4>delivery_handle_junction_hit()</h4>
+    <p>The entire counting-based delivery decision point — no marker/id/EEPROM-junction-record lookup
+    anywhere in it. Coasts forward for <code class="inline">JUNCTION_COAST_MS</code> before stopping
+    (see "Junction-Hit Detection and the Coast Delay" above). If <code class="inline">g_hop_count</code>
+    has already reached <code class="inline">hopCount - 1</code> (i.e. this hit IS the destination —
+    see the callout below for why <code class="inline">- 1</code>), the leg is complete
+    (<code class="inline">UI_ARRIVED_CONFIRM</code>), with no turn executed. Otherwise it logs an
+    anchor confirmation if this hop is one, then calls
+    <code class="inline">delivery_turn_with_line_reacquire()</code> with
+    <code class="inline">g_turn_plan.turnDegrees[g_hop_count]</code> — blocks until the turn stops
+    (by sensor reacquisition, full angle, or timeout), then increments
+    <code class="inline">g_hop_count</code> and resumes <code class="inline">UI_RUNNING</code> before
+    returning, deliberately without calling <code class="inline">motor_forward()</code> itself (see
+    the callout above). No button wait, no separate turn-wait UI state.</p>
+  </div>
+
+  <div class="callout warn">
+    <strong>Robot turned AT the destination instead of stopping there — fixed.</strong>
+    <code class="inline">build_turn_plan()</code> computes a turn for every hop including the last
+    one (<code class="inline">turnDegrees[i]</code> means "the turn upon arriving at
+    <code class="inline">path[i+1]</code>", and <code class="inline">path[hopCount]</code> is always
+    the destination) — so the completion check used to only fire once
+    <code class="inline">g_hop_count >= hopCount</code>, which is ONE HIT TOO LATE: the robot would
+    execute a full turn at the destination junction itself, then keep driving and wait for an entire
+    extra junction hit before ever recognizing arrival. Confirmed on hardware: selecting J2 as the
+    destination in a J0→J1→J2 route, the robot turned at J2 and only stopped after reaching a third
+    junction that didn't exist as part of the route. Fixed: the completion check now fires at
+    <code class="inline">hopCount - 1</code> — the hit that lands ON the destination is recognized
+    immediately, with no turn attempted there at all.
+  </div>
+
+  <div class="callout warn">
+    <strong>Selecting 2+ destinations only ever drove the first one — fixed.</strong>
+    The pre-trip multi-select flow (<code class="inline">UI_DEST_MENU</code> →
+    <code class="inline">UI_ADD_ANOTHER</code> → repeat → <code class="inline">UI_CONFIRM</code>)
+    correctly populated <code class="inline">ui.selected[]</code>/<code class="inline">selected_count</code>,
+    but <code class="inline">ui.current_leg</code> was written in exactly two places system-wide
+    (ui.h), both hardcoded to <code class="inline">0</code>, and never incremented anywhere.
+    Confirmed on hardware: picking destinations 1 and 2, the robot delivered to destination 1, then
+    the arrived-confirm screen's "add another?" flow discarded destination 2 entirely and started a
+    brand-new manual pick instead of continuing the run. Fixed in <code class="inline">ui.h</code>'s
+    <code class="inline">UI_ARRIVED_CONFIRM</code> OK-handler: before falling through to
+    <code class="inline">UI_ARRIVED_ADD_ANOTHER</code>, it now checks
+    <code class="inline">ui.current_leg + 1 &lt; ui.selected_count</code> — if more pre-selected legs
+    remain, it increments <code class="inline">current_leg</code> and calls
+    <code class="inline">ui_hook_start_leg()</code> (main.c) again immediately, resuming
+    <code class="inline">UI_RUNNING</code> with no "add another?" prompt (the next destination is
+    already known). The arrival buzzer (above) still sounds at every stop, intermediate or final,
+    matching a real delivery scenario — only the manual add-another prompt is skipped for
+    already-pre-selected legs. Once the last pre-selected leg completes, the existing
+    <code class="inline">UI_ARRIVED_ADD_ANOTHER</code> flow takes over unchanged, for starting a
+    genuinely new, separately-selected run.
+  </div>
+
+  <div class="func-card">
+    <span class="file-badge">main.c</span>
+    <h4>delivery_turn_with_line_reacquire(target_degrees, direction, gyro_bias_z)</h4>
+    <p>Reimplements <code class="inline">turn_gyro.h</code>'s pivot loop (same accumulation math,
+    same <code class="inline">ANGLE_TOLERANCE</code>/<code class="inline">TURN_TIMEOUT_MS</code>
+    constants, reused directly from the HAL header) with one addition: once
+    <code class="inline">accumulated_angle</code> passes <code class="inline">target_degrees /
+    TURN_MIN_ANGLE_FRACTION</code>, it also polls <code class="inline">ir_mid_active()</code> every
+    tick and stops the instant it goes active, rather than only ever stopping at the commanded
+    angle. Requires the middle sensor specifically (not left/right) — an earlier version stopped on
+    any sensor, which proved too permissive on hardware (see the callout above). Local to main.c
+    rather than a HAL change, since the shared driver has no IR pin knowledge and stopping-on-sensor
+    is specific to this project's delivery behavior.</p>
+  </div>
+  <div class="func-card">
+    <span class="file-badge">main.c</span>
+    <h4>Main loop, UI_RUNNING branch</h4>
+    <p>Structurally simpler than the old ID-based version: no <code class="inline">marker_update()</code>
+    call, no suspend-steering-mid-decode branch, and — since
+    <code class="inline">delivery_handle_junction_hit()</code>'s turn is now synchronous — no
+    mid-turn guard either. Line following and junction-hit counting run every tick
+    <code class="inline">UI_RUNNING</code> is active; a turn, when it happens, simply occupies one
+    (longer) call to <code class="inline">delivery_handle_junction_hit()</code> before the loop
+    continues as normal.</p>
+  </div>
+
+  <h2 id="troubleshooting">Troubleshooting</h2>
+  <table>
+    <tr><th>Symptom</th><th>Likely cause</th></tr>
+    <tr><td><code class="inline">"No route" / run Compute Routes</code> at leg start</td><td>Either <code class="inline">Compute Routes</code> was never run after the most recent teaching session, or <code class="inline">build_turn_plan()</code> failed for that destination (graph/path mismatch) — check UART for a `Compute FAILED` line.</td></tr>
+    <tr><td>Robot stops for a turn at a spot with no real junction</td><td>Sweep-timeout guard didn't catch a very long sensor saturation, or the physical turn curvature is tight enough to look like a 50&nbsp;ms+ crossing. Widen the turn radius first; only revisit <code class="inline">JUNCTION_SWEEP_MAX_LOOPS</code> if that doesn't resolve it.</td></tr>
+    <tr><td>Robot reaches <code class="inline">UI_ARRIVED_CONFIRM</code> too early or too late</td><td>A junction hit was missed or double-counted somewhere along the route. Check the UART anchor-confirmation log lines — if an anchor's logged hop number doesn't match its position in the turn plan, drift happened before that point.</td></tr>
+    <tr><td>Marker-decode UART output appears during delivery <em>or</em> teach mode</td><td>Should never happen anymore in either — <code class="inline">marker_update()</code> is not called anywhere in the current <code class="inline">main.c</code> at all. If seen, it indicates a build using an old <code class="inline">main.c</code> (check for <code class="inline">MAIN_V1_LEGACY</code> or <code class="inline">MAIN_V2_ID_BASED_LEGACY</code> having been flashed by mistake).</td></tr>
+    <tr><td>Two junction records for what's physically the same spot</td><td>The operator picked "New" on the teach-mode junction picker instead of "Link J&lt;n&gt;" when the robot returned to an already-taught junction (closing a loop). See <code class="inline">docs/teach_mode_usage.md</code>'s "Closing a loop" section — there's no automatic merge for this after the fact.</td></tr>
+    <tr><td>Robot drives off the track instead of correcting back to the line — fixed</td><td>The <code class="inline">l &amp;&amp; !r</code> / <code class="inline">r &amp;&amp; !l</code> steering branches in <code class="inline">line_follow_step()</code> had motor_a/motor_b's physical left/right swapped from what the branch logic assumed, so the robot steered <em>away</em> from the line instead of back toward it. Confirmed on hardware and fixed by swapping which motor gets full vs. slow speed in those two branches (and the matching all-3-active recovery-pivot branch) — no wiring change needed.</td></tr>
+    <tr><td>"Resuming..." shown after an obstacle stop, but the robot never actually moves again — fixed</td><td><code class="inline">ui_hook_resume_motors()</code> was previously an empty no-op — nothing ever called <code class="inline">motor_forward()</code> again after the interrupt. It also didn't reset the junction-hit debounce counter, so if the robot happened to stop with all 3 sensors already active (e.g. mid-junction, right as the obstacle triggered), the counter kept accumulating while stationary and could immediately re-trigger a "junction hit" the instant driving resumed — stopping the robot again and looking identical to "never resumes." Both are fixed: the hook now resets that counter and explicitly restarts the motor.</td></tr>
+  </table>
+
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="700" viewBox="0 0 900 700">
+  <title>Ward Runner demo track layout</title>
+
+  <!-- Background: white, matching a printed track surface -->
+  <rect x="0" y="0" width="900" height="700" fill="#ffffff"/>
+
+  <!-- Track tape: black, wide curves only, no sharp corners.
+       The proportional (P-only) line-follow controller has no derivative
+       term and can't recover from a hard direction change, so every turn
+       here is drawn as a long-radius curve, never a right angle. -->
+  <g fill="none" stroke="#111111" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Home -> J0, straight run -->
+    <path d="M 450,80 L 450,180"/>
+
+    <!-- J0 -> J1 (left branch), wide curve -->
+    <path d="M 450,180 C 450,260 300,260 260,340 C 230,400 230,440 230,480"/>
+
+    <!-- J1 -> RoomA, straight run -->
+    <path d="M 230,480 L 230,600"/>
+
+    <!-- J0 -> J2 (right branch), wide curve -->
+    <path d="M 450,180 C 450,260 620,260 660,340 C 690,400 690,440 690,480"/>
+
+    <!-- J2 -> J3, straight-ish run with gentle bend -->
+    <path d="M 690,480 C 690,540 690,560 690,580"/>
+
+    <!-- J3 -> RoomB, wide curve -->
+    <path d="M 690,580 C 690,630 600,630 560,650 C 540,660 520,660 500,660"/>
+
+    <!-- J3 -> RoomC, wide curve -->
+    <path d="M 690,580 C 690,630 780,630 820,650 C 840,660 860,660 880,660"/>
+  </g>
+
+  <!-- Junction markers -->
+  <g font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#c0392b">
+    <circle cx="450" cy="80"  r="10" fill="#2980b9"/>
+    <text x="470" y="70">Home</text>
+
+    <circle cx="450" cy="180" r="10"/>
+    <text x="470" y="175">J0</text>
+
+    <circle cx="230" cy="480" r="10"/>
+    <text x="180" y="470">J1</text>
+
+    <circle cx="690" cy="480" r="10"/>
+    <text x="710" y="470">J2</text>
+
+    <circle cx="690" cy="580" r="10"/>
+    <text x="710" y="575">J3</text>
+
+    <circle cx="230" cy="600" r="10" fill="#27ae60"/>
+    <text x="180" y="635">RoomA</text>
+
+    <circle cx="500" cy="660" r="10" fill="#27ae60"/>
+    <text x="440" y="695">RoomB</text>
+
+    <circle cx="880" cy="660" r="10" fill="#27ae60"/>
+    <text x="820" y="695">RoomC</text>
+  </g>
+
+  <!-- Legend -->
+  <g font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#333333">
+    <text x="20" y="30" font-weight="bold" font-size="18">Ward Runner — demo track layout</text>
+    <circle cx="30" cy="55" r="7" fill="#2980b9"/>
+    <text x="45" y="60">Home (start)</text>
+    <circle cx="30" cy="78" r="7" fill="#c0392b"/>
+    <text x="45" y="83">Junction (J0-J3)</text>
+    <circle cx="30" cy="101" r="7" fill="#27ae60"/>
+    <text x="45" y="106">Destination (Room)</text>
+    <text x="20" y="130">6 junctions incl. destinations, 2 real forks (J0, J3), no sharp corners.</text>
+  </g>
+</svg>

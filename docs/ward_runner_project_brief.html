@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ward Runner — Autonomous Line-Guided Delivery Rover</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bookman+Old+Style&display=swap');
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: #f4ecd8;
+    color: #3a2e1f;
+    font-family: Georgia, 'Bookman Old Style', 'Times New Roman', serif;
+    line-height: 1.7;
+  }
+
+  /* Sidebar */
+  #sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 230px;
+    height: 100%;
+    background: #e9dcbf;
+    border-right: 2px solid #b8a274;
+    padding: 30px 0;
+    overflow-y: auto;
+  }
+  #sidebar h2 {
+    font-size: 16px;
+    text-align: center;
+    color: #5c4a2e;
+    letter-spacing: 1px;
+    margin: 0 0 20px;
+    text-transform: uppercase;
+  }
+  #sidebar a {
+    display: block;
+    padding: 10px 24px;
+    color: #4a3c26;
+    text-decoration: none;
+    font-size: 14px;
+    border-left: 4px solid transparent;
+    border-bottom: 1px solid #d8c79e;
+  }
+  #sidebar a:hover, #sidebar a.active {
+    background: #d8c79e;
+    border-left: 4px solid #7a5c2e;
+  }
+
+  /* Main content */
+  #content {
+    margin-left: 230px;
+    padding: 50px 60px;
+    max-width: 850px;
+  }
+
+  h1.title {
+    font-size: 34px;
+    color: #4a3620;
+    border-bottom: 3px double #8a6d3f;
+    padding-bottom: 14px;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    font-style: italic;
+    color: #6b5738;
+    margin-bottom: 40px;
+    font-size: 17px;
+  }
+
+  section { margin-bottom: 55px; scroll-margin-top: 30px; }
+
+  h2 {
+    font-size: 24px;
+    color: #5c4423;
+    border-bottom: 1px solid #b8a274;
+    padding-bottom: 6px;
+    margin-top: 0;
+  }
+  h3 {
+    font-size: 19px;
+    color: #6b4f28;
+    margin-top: 28px;
+  }
+
+  p { text-align: justify; }
+
+  .callout {
+    background: #ece0c4;
+    border-left: 5px solid #8a6d3f;
+    padding: 16px 22px;
+    margin: 20px 0;
+    font-size: 15px;
+  }
+
+  ul, ol { padding-left: 26px; }
+  li { margin-bottom: 8px; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 20px 0;
+    background: #fbf6ea;
+  }
+  th, td {
+    border: 1px solid #b8a274;
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 15px;
+  }
+  th {
+    background: #d8c79e;
+    color: #3a2e1f;
+  }
+  tr:nth-child(even) td { background: #f1e8d2; }
+  td.num { text-align: right; }
+  tfoot td {
+    font-weight: bold;
+    background: #e9dcbf;
+  }
+
+  .note {
+    font-size: 13px;
+    color: #6b5738;
+    font-style: italic;
+  }
+
+  .diagram-box {
+    background: #fbf6ea;
+    border: 1px solid #b8a274;
+    padding: 20px;
+    margin: 24px 0;
+    text-align: center;
+  }
+  .diagram-box svg { max-width: 100%; height: auto; }
+  .diagram-caption {
+    font-size: 13px;
+    font-style: italic;
+    color: #6b5738;
+    margin-top: 10px;
+  }
+  svg.diagram text {
+    font-family: Georgia, 'Bookman Old Style', serif;
+    fill: #3a2e1f;
+  }
+
+  .compare-table td.no { color: #8a2e2e; }
+  .compare-table td.yes { color: #2e6b3a; }
+
+  footer {
+    margin-top: 60px;
+    padding-top: 20px;
+    border-top: 1px solid #b8a274;
+    font-size: 13px;
+    color: #6b5738;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<nav id="sidebar">
+  <h2>Contents</h2>
+  <a href="#overview">Overview</a>
+  <a href="#problem">Problem statement</a>
+  <a href="#users">Target users</a>
+  <a href="#solution">Proposed solution</a>
+  <a href="#architecture">System architecture</a>
+  <a href="#linefollowing">Line following</a>
+  <a href="#junctions">Junction detection &amp; ID</a>
+  <a href="#graphsetup">Installing the junction graph</a>
+  <a href="#turning">Turn execution</a>
+  <a href="#obstacles">Obstacle handling</a>
+  <a href="#workflow">Delivery workflow</a>
+  <a href="#comparison">Why not existing solutions</a>
+  <a href="#budget">Bill of materials &amp; budget</a>
+  <a href="#roadmap">Roadmap</a>
+</nav>
+
+<div id="content">
+
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M2 1L8 5L2 9" fill="none" stroke="#4a3620" stroke-width="1.5"/>
+      </marker>
+    </defs>
+  </svg>
+
+  <h1 class="title">Ward Runner</h1>
+  <div class="subtitle">An autonomous, line-guided delivery rover for hospital wards, offices, and institutional buildings</div>
+
+  <section id="overview">
+    <h2>Overview</h2>
+    <p>Ward Runner is a small autonomous rover that carries physical items — medication, samples, documents, small equipment — between fixed points inside a building, following a pre-installed tape track rather than building its own map. It is designed to replace the person who currently has to stop what they are doing and walk an item across a ward, floor, or building, in situations where that person's time is better spent on their actual job.</p>
+    <p>The system is built entirely from parts already validated in earlier coursework: an ATmega328P microcontroller running bare-metal AVR firmware, IR reflectance sensors for line and identifier tracking, an MPU6050 for heading control during turns, HC-SR04 ultrasonic sensors for obstacle detection, and an L298N-driven tank-track chassis. No mapping, no SLAM, and no onboard AI are required — the intelligence lives in a small, pre-installed graph of the building's junctions, not in the robot trying to learn the building itself.</p>
+  </section>
+
+  <section id="problem">
+    <h2>Problem statement</h2>
+    <p>In hospital wards, offices, and similar institutional buildings, moving small physical items between fixed points — medication from a pharmacy to a ward, a document between offices, a sample between a collection point and a lab — is still done by a person walking it there by hand. This is a poor use of staff time, particularly in healthcare settings where the person capable of making the delivery (a nurse, a lab technician) is also the person whose time is most valuable elsewhere.</p>
+    <p>Automated alternatives exist, but they do not fit the budget or scale of most Ugandan institutions. Pneumatic tube systems — the standard hospital solution internationally — move items through a fixed network of tubes using compressed air, and are effective, but require permanent infrastructure built into the walls of a facility, a size limit of roughly 1.5–3&nbsp;kg per carrier, and a cost structure aimed at large, well-funded hospitals. There is little evidence that pneumatic tube systems are in common use across small and medium-sized Ugandan hospitals, which instead rely on manual runners by default.</p>
+    <p>Consumer devices such as smartphone LiDAR solve a completely different problem — one-off room scanning for a single user — and offer no ongoing delivery capability at all.</p>
+  </section>
+
+  <section id="users">
+    <h2>Target users</h2>
+    <p>The medical-ward use case is the primary focus of this proposal, but the underlying robot — a tape-guided carrier with a taught junction graph — is a general pattern, not a hospital-specific one. It belongs to a well-established category of industrial robot called an AGV (Automated Guided Vehicle), already standard equipment in warehouses; this project applies the same proven approach to smaller institutions that could never justify industrial AGV pricing.</p>
+    <ul>
+      <li><strong>Hospital wards and small-to-medium clinics</strong> — moving medication, samples, or documents between a pharmacy/lab and a ward, without pulling a nurse away from patient care.</li>
+      <li><strong>Large offices and law firms</strong> — routing documents or small packages between departments on the same floor.</li>
+      <li><strong>Supermarkets and retail stores</strong> — carrying stock from a storeroom to shelves for restocking, along fixed aisle routes.</li>
+      <li><strong>Warehouses</strong> — the same line-guided carrier pattern already used industrially, here at a fraction of commercial AGV cost.</li>
+      <li><strong>Airports and large institutional buildings</strong> — moving documents, small equipment, or supplies between fixed points across long corridors.</li>
+      <li><strong>Institutional buildings generally</strong> (university departments, government offices) — any setting with a fixed, repeatable delivery route between two or more known points.</li>
+    </ul>
+  </section>
+
+  <section id="solution">
+    <h2>Proposed solution</h2>
+    <p>Ward Runner follows a physical line — ordinary tape laid on the floor — between a set of fixed points in a building. Multiple destinations are supported through branching tape paths: at each branch, the robot identifies exactly which junction it has reached using a short coded marker built into the tape itself, looks up the correct turn for its current delivery in an onboard table, and executes that turn. A simple onboard terminal (LCD and buttons) lets ward staff enter a destination, add a job to the queue, and confirm receipt of a delivered item.</p>
+    <div class="callout">
+      The path is installed once, by tape, and does not require the robot to build or understand a map. All routing intelligence is a short lookup table keyed by junction identifier — the same approach used by building signage and lift call systems, adapted to a physical track.
+    </div>
+  </section>
+
+  <section id="architecture">
+    <h2>System architecture</h2>
+    <p>The rover's onboard control is handled entirely by the ATmega328P, running bare-metal AVR firmware with no Arduino framework. This differs from the team's earlier mapping-rover project, which required a Raspberry Pi to build and serve a live occupancy map — a genuinely heavy computational task. Ward Runner's "map" is a small, fixed graph of a few dozen junctions installed ahead of time, and routing over a graph that size is well within what an 8-bit microcontroller can hold in a few kilobytes of flash. For the minimum viable version of this project, no Raspberry Pi or WiFi module is required at all.</p>
+    <p>A networked, multi-robot dispatch layer — where staff can call a robot from a terminal elsewhere in the building — is a natural extension, but is architected as a later phase: one central server coordinating a fleet, rather than a companion computer riding on each robot. This is discussed further under <em>Roadmap</em>.</p>
+  </section>
+
+  <section id="linefollowing">
+    <h2>Line following</h2>
+    <p>Three IR reflectance sensors are mounted in a row across the front of the chassis, facing down at the floor. Each sensor works by emitting infrared light and measuring how much bounces back: light-coloured floor reflects strongly, while dark tape absorbs most of the light. Reading all three sensors together tells the robot exactly where the line sits relative to the chassis — if the left sensor sees the line, the robot steers right to recentre; if the right sensor sees it, the robot steers left. The middle sensor alone being active means the robot is correctly centred and should continue straight.</p>
+
+    <div class="diagram-box">
+      <svg class="diagram" width="100%" viewBox="0 0 680 300">
+        <rect x="110" y="70" width="150" height="56" rx="8" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <text x="185" y="92" text-anchor="middle" font-size="14">IR sensor</text>
+        <text x="185" y="110" text-anchor="middle" font-size="12">LED + photodiode</text>
+        <rect x="420" y="70" width="150" height="56" rx="8" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <text x="495" y="92" text-anchor="middle" font-size="14">IR sensor</text>
+        <text x="495" y="110" text-anchor="middle" font-size="12">LED + photodiode</text>
+
+        <rect x="60" y="230" width="560" height="18" rx="4" fill="#d8c79e" stroke="#b8a274"/>
+        <rect x="440" y="230" width="110" height="18" rx="2" fill="#4a3620"/>
+
+        <line x1="150" y1="126" x2="165" y2="230" stroke="#6b4f28" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <line x1="165" y1="230" x2="220" y2="126" stroke="#6b4f28" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+        <line x1="460" y1="126" x2="475" y2="230" stroke="#6b4f28" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <line x1="475" y1="228" x2="500" y2="200" stroke="#8a6d3f" stroke-width="1" stroke-dasharray="3 3"/>
+
+        <text x="185" y="270" text-anchor="middle" font-size="12">White floor: reflects IR</text>
+        <text x="495" y="270" text-anchor="middle" font-size="12">Black tape: absorbs IR</text>
+      </svg>
+      <div class="diagram-caption">The same sensor over plain floor (left) returns a strong reflection; over tape (right) the light is absorbed and little returns.</div>
+    </div>
+
+    <div class="diagram-box">
+      <svg class="diagram" width="100%" viewBox="0 0 680 200">
+        <text x="185" y="35" text-anchor="middle" font-size="14">Centred</text>
+        <rect x="115" y="60" width="140" height="40" rx="8" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <circle cx="145" cy="120" r="6" fill="none" stroke="#8a6d3f" stroke-width="1.5"/>
+        <circle cx="185" cy="120" r="6" fill="#b8860b" stroke="#6b4f28" stroke-width="1.5"/>
+        <circle cx="225" cy="120" r="6" fill="none" stroke="#8a6d3f" stroke-width="1.5"/>
+        <rect x="175" y="140" width="20" height="16" fill="#4a3620"/>
+        <text x="185" y="180" text-anchor="middle" font-size="12">Go straight</text>
+
+        <text x="495" y="35" text-anchor="middle" font-size="14">Drifting left</text>
+        <rect x="425" y="60" width="140" height="40" rx="8" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <circle cx="455" cy="120" r="6" fill="#b8860b" stroke="#6b4f28" stroke-width="1.5"/>
+        <circle cx="495" cy="120" r="6" fill="none" stroke="#8a6d3f" stroke-width="1.5"/>
+        <circle cx="535" cy="120" r="6" fill="none" stroke="#8a6d3f" stroke-width="1.5"/>
+        <rect x="445" y="140" width="20" height="16" fill="#4a3620"/>
+        <text x="495" y="180" text-anchor="middle" font-size="12">Steer right to recentre</text>
+      </svg>
+      <div class="diagram-caption">Filled circle = sensor detects the dark tape. Whichever side sensor lights up, the robot steers back toward it.</div>
+    </div>
+  </section>
+
+  <section id="junctions">
+    <h2>Junction detection and identification</h2>
+    <p>A junction is detected when all three sensors trigger at once, corresponding to a deliberately widened patch of tape at every branch point in the track. This event alone tells the robot "a junction is here" but not which junction, or which way to turn — that information comes from a separate coded marker placed a short distance before the physical branch.</p>
+
+    <div class="diagram-box">
+      <svg class="diagram" width="100%" viewBox="0 0 680 250">
+        <text x="80" y="65" text-anchor="middle" font-size="12">Robot travels left to right</text>
+        <rect x="50" y="80" width="60" height="40" rx="8" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <line x1="112" y1="100" x2="132" y2="100" stroke="#4a3620" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+        <rect x="140" y="116" width="460" height="8" fill="#4a3620"/>
+
+        <rect x="248" y="110" width="4" height="20" fill="#b8860b"/>
+        <rect x="260" y="110" width="4" height="20" fill="#b8860b"/>
+        <rect x="272" y="110" width="4" height="20" fill="#b8860b"/>
+        <rect x="284" y="110" width="4" height="20" fill="#b8860b"/>
+        <rect x="296" y="110" width="4" height="20" fill="#b8860b"/>
+
+        <rect x="400" y="108" width="40" height="24" rx="4" fill="#4a3620"/>
+        <path d="M420 120 Q460 60 580 60" fill="none" stroke="#4a3620" stroke-width="8" stroke-linecap="round"/>
+
+        <line x1="272" y1="130" x2="272" y2="170" stroke="#8a6d3f" stroke-width="0.75" stroke-dasharray="3 3"/>
+        <text x="272" y="184" text-anchor="middle" font-size="12">Reads junction ID</text>
+
+        <line x1="420" y1="134" x2="440" y2="170" stroke="#8a6d3f" stroke-width="0.75" stroke-dasharray="3 3"/>
+        <text x="440" y="184" text-anchor="middle" font-size="12">Turn happens here</text>
+      </svg>
+      <div class="diagram-caption">The coded marker sits before the physical branch, so the robot decides its turn while still going straight, then executes it at the widened patch.</div>
+    </div>
+    <h3>Marker encoding</h3>
+    <p>Each marker is a short sequence of tape tabs placed just to the left or right of the centreline. As the robot rolls over them, a tab on the left triggers the left sensor alongside the middle sensor and is read as a binary 1; a tab on the right triggers the right sensor alongside the middle and is read as a 0. The middle sensor continues to drive the robot straight throughout, so reading the marker does not interrupt forward motion. A short, distinctive start pattern signals the firmware to begin decoding; once decoding begins, the normal steering response to left/right triggers is suspended and those triggers are instead appended to a bit buffer until six to eight bits have been collected, yielding a unique junction identifier.</p>
+
+    <div class="diagram-box">
+      <svg class="diagram" width="100%" viewBox="0 0 680 240">
+        <rect x="60" y="106" width="560" height="8" fill="#4a3620"/>
+
+        <rect x="138" y="86" width="4" height="20" fill="#b8860b"/>
+        <rect x="178" y="114" width="4" height="20" fill="#8b3a2f"/>
+        <rect x="218" y="86" width="4" height="20" fill="#b8860b"/>
+        <rect x="258" y="114" width="4" height="20" fill="#8b3a2f"/>
+        <rect x="298" y="86" width="4" height="20" fill="#b8860b"/>
+        <rect x="338" y="86" width="4" height="20" fill="#b8860b"/>
+
+        <line x1="130" y1="150" x2="190" y2="150" stroke="#8a6d3f" stroke-width="0.75"/>
+        <line x1="130" y1="150" x2="130" y2="156" stroke="#8a6d3f" stroke-width="0.75"/>
+        <line x1="190" y1="150" x2="190" y2="156" stroke="#8a6d3f" stroke-width="0.75"/>
+        <text x="160" y="170" text-anchor="middle" font-size="12">Start pattern</text>
+
+        <line x1="210" y1="150" x2="350" y2="150" stroke="#8a6d3f" stroke-width="0.75"/>
+        <line x1="210" y1="150" x2="210" y2="156" stroke="#8a6d3f" stroke-width="0.75"/>
+        <line x1="350" y1="150" x2="350" y2="156" stroke="#8a6d3f" stroke-width="0.75"/>
+        <text x="280" y="170" text-anchor="middle" font-size="12">Data bits (6-8)</text>
+
+        <text x="340" y="205" text-anchor="middle" font-size="12">Gold tab = bit 1 (left sensor)   Brown-red tab = bit 0 (right sensor)</text>
+      </svg>
+      <div class="diagram-caption">Each tab is a discrete event, not a timed pulse — the robot counts which side triggered, in order, without needing wheel-speed correlation.</div>
+    </div>
+    <h3>Routing table</h3>
+    <p>The junction identifier is looked up against a small onboard table — "at junction 7, for a delivery to Ward 34, turn right" — rather than the marker itself encoding a destination. This keeps every marker simple regardless of how many wards the building has: the number of unique markers needed scales with the number of physical junctions in the building (typically a few dozen), not with the number of destinations, and a six-bit code already provides 64 possible junction identifiers.</p>
+  </section>
+
+  <section id="graphsetup">
+    <h2>Installing and configuring the junction graph</h2>
+    <p>The physical tape and junction markers are installed once, by hand, by whoever sets up the building. Separately, the robot needs to be told what that layout looks like — the junction graph and routing table referenced above. This does not require reprogramming the AVR firmware for every new site; it is a setup process carried out through the onboard LCD/button terminal, in two steps.</p>
+    <h3>Step 1 — teach mode</h3>
+    <p>After the tape is installed, a technician manually drives the robot, using a simple manual-control mode on the terminal buttons, along every leg of the new track once. Each time the robot crosses a junction marker it has not seen before, it automatically logs a new junction identifier, together with which junction it just came from and which direction it took to reach the new one. The graph of how junctions connect to each other is built by the robot experiencing the track directly, rather than a person typing the structure out by hand.</p>
+    <h3>Step 2 — naming destinations</h3>
+    <p>Once the graph exists, the technician works through a short LCD menu assigning human-meaningful names to specific junction identifiers — for example, "Junction 23 = Ward 14" or "Junction 9 = Pharmacy." This is the only step that involves text-like input, and can be limited to short numeric codes to remain workable on a basic button interface rather than requiring a full keyboard.</p>
+    <h3>Storage and updates</h3>
+    <p>The graph and destination names are stored in the ATmega328P's onboard EEPROM (1KB), which persists across power cycles without needing a Raspberry Pi or SD card. Buildings with more junctions than comfortably fit in 1KB can add a small external I2C EEPROM chip (e.g. 24LC256), which sits on the same I2C bus already carrying the LCD. If the tape layout changes later — a new branch added, a junction relocated — only the affected section needs to be re-taught; there is no need to reflash firmware.</p>
+    <div class="callout">
+      This is what makes the robot installable rather than merely demonstrable: a facilities technician, not the original developers, can set it up in a new building using the process above.
+    </div>
+
+    <h3>Computing routes from the graph</h3>
+    <p>Teach mode on its own only records raw connectivity — which junctions are directly linked, and in which direction. On its own, that would not tell the robot how to reach a destination; a delivery to Ward A does not happen by the robot wandering junction to junction until it happens to arrive. Instead, once the graph exists, a standard graph-search algorithm (breadth-first search, since junction count matters more than physical distance here) runs once over it, computing the shortest sequence of junctions from the robot's home point to every named destination. A small graph of a few dozen junctions is well within what the ATmega328P can search directly.</p>
+    <p>The output of that search — for example, junctions 1, 4, 6, 7 to reach Ward A — is stored as the routing table referenced earlier: at each junction along that path, an entry records which way to turn for that specific destination. The robot never searches or guesses during an actual delivery; by the time it is moving, the route has already been worked out and reduced to a lookup at each junction it passes.</p>
+
+    <div class="diagram-box">
+      <svg class="diagram" width="100%" viewBox="0 0 680 300">
+        <line x1="90" y1="150" x2="230" y2="60" stroke="#b8a274" stroke-width="1"/>
+        <line x1="230" y1="60" x2="430" y2="60" stroke="#b8a274" stroke-width="1"/>
+        <line x1="430" y1="60" x2="590" y2="150" stroke="#b8a274" stroke-width="1"/>
+        <line x1="280" y1="210" x2="430" y2="60" stroke="#b8a274" stroke-width="1"/>
+
+        <line x1="90" y1="150" x2="280" y2="210" stroke="#b8860b" stroke-width="3"/>
+        <line x1="280" y1="210" x2="450" y2="240" stroke="#b8860b" stroke-width="3"/>
+        <line x1="450" y1="240" x2="590" y2="150" stroke="#b8860b" stroke-width="3"/>
+
+        <circle cx="90" cy="150" r="20" fill="#dcefe4" stroke="#4a6b52" stroke-width="1.5"/>
+        <text x="90" y="155" text-anchor="middle" font-size="13">1</text>
+        <text x="90" y="184" text-anchor="middle" font-size="12">Entrance</text>
+
+        <circle cx="230" cy="60" r="20" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <text x="230" y="65" text-anchor="middle" font-size="13">2</text>
+        <circle cx="280" cy="210" r="20" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <text x="280" y="215" text-anchor="middle" font-size="13">4</text>
+        <circle cx="430" cy="60" r="20" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <text x="430" y="65" text-anchor="middle" font-size="13">5</text>
+        <circle cx="450" cy="240" r="20" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <text x="450" y="245" text-anchor="middle" font-size="13">6</text>
+
+        <circle cx="590" cy="150" r="20" fill="#e7dcef" stroke="#5c4a6b" stroke-width="1.5"/>
+        <text x="590" y="155" text-anchor="middle" font-size="13">7</text>
+        <text x="590" y="184" text-anchor="middle" font-size="12">Ward A</text>
+
+        <text x="340" y="278" text-anchor="middle" font-size="12">Gold path = computed route 1 → 4 → 6 → 7. Grey edges exist but are unused for this destination.</text>
+      </svg>
+      <div class="diagram-caption">The route is computed once, offline, by searching the taught graph — never searched or guessed while a delivery is in progress.</div>
+    </div>
+  </section>
+
+  <section id="turning">
+    <h2>Turn execution</h2>
+    <p>Once a turn instruction has been resolved, the robot stops responding to the line sensors entirely and executes the turn open-loop, using the MPU6050's gyro heading to pivot a target number of degrees — the same tilt/heading correction already validated on the earlier mapping rover. Line sensors and the turn manoeuvre never run at the same time, which avoids any risk of the steering correction and the turn decision fighting each other. After the pivot completes, the sensors resume and the robot searches for the line directly ahead, which it finds immediately since the new tape leg begins exactly where the turn ends.</p>
+
+    <div class="diagram-box">
+      <svg class="diagram" width="100%" viewBox="0 0 680 220">
+        <rect x="70" y="55" width="140" height="40" rx="8" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <circle cx="100" cy="115" r="6" fill="none" stroke="#8a6d3f" stroke-width="1.5"/>
+        <circle cx="140" cy="115" r="6" fill="#b8860b" stroke="#6b4f28" stroke-width="1.5"/>
+        <circle cx="180" cy="115" r="6" fill="none" stroke="#8a6d3f" stroke-width="1.5"/>
+        <rect x="130" y="135" width="20" height="16" fill="#4a3620"/>
+        <text x="140" y="175" text-anchor="middle" font-size="12">Approaching (centred)</text>
+
+        <line x1="210" y1="75" x2="270" y2="75" stroke="#4a3620" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+        <path d="M300 55 Q340 27 380 55" fill="none" stroke="#6b4f28" stroke-width="1.5" marker-end="url(#arrow)"/>
+        <rect x="270" y="55" width="140" height="40" rx="8" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <circle cx="300" cy="115" r="6" fill="none" stroke="#8a6d3f" stroke-width="1.5"/>
+        <circle cx="340" cy="115" r="6" fill="none" stroke="#8a6d3f" stroke-width="1.5"/>
+        <circle cx="380" cy="115" r="6" fill="none" stroke="#8a6d3f" stroke-width="1.5"/>
+        <rect x="290" y="135" width="100" height="16" fill="#4a3620"/>
+        <text x="340" y="175" text-anchor="middle" font-size="12">Pivoting (sensors off)</text>
+
+        <line x1="410" y1="75" x2="470" y2="75" stroke="#4a3620" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+        <rect x="470" y="55" width="140" height="40" rx="8" fill="#ece0c4" stroke="#8a6d3f" stroke-width="1.5"/>
+        <circle cx="500" cy="115" r="6" fill="none" stroke="#8a6d3f" stroke-width="1.5"/>
+        <circle cx="540" cy="115" r="6" fill="#b8860b" stroke="#6b4f28" stroke-width="1.5"/>
+        <circle cx="580" cy="115" r="6" fill="none" stroke="#8a6d3f" stroke-width="1.5"/>
+        <rect x="530" y="135" width="20" height="16" fill="#4a3620"/>
+        <text x="540" y="175" text-anchor="middle" font-size="12">Reacquired, resumes</text>
+      </svg>
+      <div class="diagram-caption">During the pivot (middle panel), the robot ignores its line sensors entirely and turns on gyro heading alone, so steering and turning logic never conflict.</div>
+    </div>
+  </section>
+
+  <section id="obstacles">
+    <h2>Obstacle handling</h2>
+    <p>The dual HC-SR04 ultrasonic sensors, carried over from the mapping rover's sensing platform, are repurposed here for forward obstacle detection along the delivery route. If an obstacle blocks the path, the robot halts and signals the blockage on its onboard terminal rather than attempting to force through or silently failing. If the line itself is briefly interrupted (a small gap or scuff), the robot continues straight for a short distance to attempt reacquisition before flagging a fault.</p>
+  </section>
+
+  <section id="workflow">
+    <h2>Delivery workflow</h2>
+    <p>A member of staff enters a destination on the robot's onboard LCD/button terminal, or hands it an item at its home point. The robot navigates to the destination using the junction logic above, and waits there until the receiving staff member confirms receipt on the terminal — the robot does not proceed to its next job or return home until this confirmation is given, which prevents an item being left unclaimed. A simple queue allows one additional job to be accepted if the robot is interrupted mid-route; the current delivery is always completed before the queued one begins.</p>
+  </section>
+
+  <section id="comparison">
+    <h2>Why not an existing solution</h2>
+    <table class="compare-table">
+      <thead>
+        <tr><th>Approach</th><th>Ongoing delivery capability</th><th>Infrastructure required</th><th>Approximate cost</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Manual runner (status quo)</td><td class="yes">Yes</td><td class="yes">None</td><td>Ongoing staff time, not a one-off cost</td></tr>
+        <tr><td>Pneumatic tube system</td><td class="yes">Yes</td><td class="no">Permanent tubing built into walls</td><td>High — aimed at large hospitals</td></tr>
+        <tr><td>Smartphone LiDAR scan</td><td class="no">No — one-off room scan only</td><td class="yes">None</td><td>Cost of a high-end smartphone</td></tr>
+        <tr><td>Ward Runner (proposed)</td><td class="yes">Yes</td><td class="yes">Tape track only, no wall infrastructure</td><td>Low — see budget below</td></tr>
+      </tbody>
+    </table>
+    <p>Ward Runner's case rests on filling the gap between manual runners and pneumatic tube systems: automated and repeatable like a tube system, but installed with tape rather than wall infrastructure, and priced for institutions that could never justify a full pneumatic network.</p>
+  </section>
+
+  <section id="budget">
+    <h2>Bill of materials and budget</h2>
+    <p>Figures in Ugandan Shillings (UGX), sourced from Bbiri Applied ICT Centre (bbiri-centre.com), Kampala. Components already held from the earlier mapping-rover project are listed separately at zero additional cost.</p>
+
+    <h3>Already owned — no additional cost</h3>
+    <table>
+      <thead>
+        <tr><th>Component</th><th>Qty</th><th class="num">Reference price</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Ultrasonic Sensor HC-SR04</td><td>1</td><td class="num">10,000</td></tr>
+        <tr><td>Arduino board (carries the ATmega328P)</td><td>1</td><td class="num">—</td></tr>
+        <tr><td>16x2 LCD + I2C backpack</td><td>1</td><td class="num">20,000</td></tr>
+      </tbody>
+    </table>
+
+    <h3>To purchase</h3>
+    <table>
+      <thead>
+        <tr><th>Component</th><th>Qty</th><th class="num">Unit price</th><th class="num">Subtotal</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>L298N, 2-motor motor driver</td><td>1</td><td class="num">12,000</td><td class="num">12,000</td></tr>
+        <tr><td>Tank crawler chassis, metal panel</td><td>1</td><td class="num">120,000</td><td class="num">120,000</td></tr>
+        <tr><td>12x18cm perforated prototype board</td><td>1</td><td class="num">6,000</td><td class="num">6,000</td></tr>
+        <tr><td>Male pin header</td><td>1</td><td class="num">2,000</td><td class="num">2,000</td></tr>
+        <tr><td>MPU6050 gyroscope + accelerometer</td><td>1</td><td class="num">15,000</td><td class="num">15,000</td></tr>
+        <tr><td>Double 18650 battery shield V8 (5V 3A / 3V 1A)</td><td>1</td><td class="num">30,000</td><td class="num">30,000</td></tr>
+        <tr><td>Rechargeable 18650 Li-ion battery</td><td>1</td><td class="num">20,000</td><td class="num">20,000</td></tr>
+        <tr><td>3.7V 18650 battery holder</td><td>1</td><td class="num">5,000</td><td class="num">5,000</td></tr>
+        <tr><td>Ultrasonic sensor bracket</td><td>2</td><td class="num">5,000</td><td class="num">10,000</td></tr>
+        <tr><td>10kΩ / 20kΩ resistors (est., pack)</td><td>1</td><td class="num">2,000</td><td class="num">2,000</td></tr>
+        <tr><td>IR sensor, line tracking</td><td>3</td><td class="num">8,000</td><td class="num">24,000</td></tr>
+        <tr><td>Buzzer (est.)</td><td>1</td><td class="num">2,000</td><td class="num">2,000</td></tr>
+        <tr><td>Tape for track, plus wiring/misc (est.)</td><td>1</td><td class="num">5,000</td><td class="num">5,000</td></tr>
+      </tbody>
+      <tfoot>
+        <tr><td colspan="3">Total to purchase</td><td class="num">253,000</td></tr>
+      </tfoot>
+    </table>
+    <p class="note">The two figures marked "est." (resistor pack, buzzer, tape/misc) are not on the Bbiri Centre shopping list and are rough placeholders — confirm exact prices before final costing. Every other figure above is a direct quote from bbiri-centre.com. This total covers one robot capable of single-route, single-destination-at-a-time delivery with an onboard terminal; it excludes track installation labour and any future networking/dispatch hardware, scoped separately under Roadmap.</p>
+  </section>
+
+  <section id="roadmap">
+    <h2>Roadmap</h2>
+    <ol>
+      <li><strong>Phase 1 — MVP:</strong> single robot, tape-only routing, onboard terminal for destination entry and receipt confirmation. No networking.</li>
+      <li><strong>Phase 2 — Remote calling:</strong> a central dispatch server (a single Raspberry Pi for the building, not one per robot) holding the master junction graph and a request queue; each robot gains a low-cost WiFi coprocessor (ESP8266/ESP32) to receive jobs and report status, while the ATmega328P retains full real-time control of motors and sensors.</li>
+      <li><strong>Phase 3 — Marker durability upgrade:</strong> replacing tape-based junction markers with small RFID tags at each junction, for institutions where tape wear from foot and cart traffic is a concern.</li>
+      <li><strong>Phase 4 — Multi-robot fleet:</strong> queue and routing logic on the dispatch server extended to coordinate several robots operating on the same track network simultaneously.</li>
+    </ol>
+  </section>
+
+  <footer>
+    Ward Runner — project brief prepared for embedded systems coursework.
+  </footer>
+
+</div>
+
+</body>
+</html>

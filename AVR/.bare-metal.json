@@ -1,0 +1,1 @@
+{"baud": 115200, "port": "/dev/cu.usbserial-A601ER15", "arch": "avr", "mcu": "atmega328p", "f_cpu": 16000000, "board": "arduino-uno"}
