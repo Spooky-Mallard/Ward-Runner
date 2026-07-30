@@ -238,6 +238,15 @@ static int8_t line_follow_error(uint8_t l, uint8_t m, uint8_t r) {
 static int8_t g_line_follow_prev_error = 0;
 static int16_t g_line_follow_integral = 0;
 
+// How many consecutive all-white ticks count as a genuinely lost line,
+// rather than a momentary dropout (tape gap, sensor bouncing over a seam,
+// crossing a junction patch at an angle). At LINE_FOLLOW_TICK_MS this is
+// ~120ms of continuous blindness before the in-place search is triggered.
+// Tuned to be well clear of the transient dropouts seen on hardware, which
+// lasted one or two ticks.
+#define LINE_LOST_TICKS 12
+static uint8_t g_line_lost_ticks = 0;
+
 // Defined further down, next to the other gyro-pivot routines (it needs
 // mpu6050 + g_gyro_bias_z, declared below), but called from
 // line_follow_step() above them.
@@ -284,9 +293,16 @@ static void line_follow_apply_error(int8_t error) {
     if (b > 255) b = 255;
     motor_a_forward((uint8_t)a);
     motor_b_forward((uint8_t)b);
+    // g_last_active tracks which side the tape was last seen on, and is
+    // what the dropout and search paths steer by. It is updated ONLY when
+    // the sensors actually indicate a side: a centred reading leaves it
+    // alone rather than clearing it to TRACK_CENTER. Clearing on centre
+    // threw away the direction information exactly when it was about to be
+    // needed -- a brief centred tick between drifting off one side and
+    // losing the line entirely would erase the only clue about which way
+    // the tape went, and the recovery would then guess.
     if (error > 0) g_last_active = TRACK_LEFT;
     else if (error < 0) g_last_active = TRACK_RIGHT;
-    else g_last_active = TRACK_CENTER;
 }
 
 static void line_follow_step(uint8_t l, uint8_t m, uint8_t r) {
@@ -309,39 +325,56 @@ static void line_follow_step(uint8_t l, uint8_t m, uint8_t r) {
         }
     } else if (!l && !m && !r) {
         // D history is reset (a derivative measured across a gap in the
-        // signal is meaningless), but the INTEGRATOR is deliberately kept.
-        // Losing the tape mid-curve is exactly when the accumulated
-        // correction matters most: zeroing it here meant the robot
-        // abandoned the hard correction it was already committed to and
-        // dropped back to a gentle fixed nudge, which is what made it
-        // "give up" and wander off instead of pulling back onto a wide
-        // bend. The clamp already bounds how much authority it can hold,
-        // and it is still cleared on a genuine direction change (error
-        // crossing zero) in line_follow_apply_error().
+        // signal is meaningless), but the INTEGRATOR is deliberately kept:
+        // losing the tape mid-curve is exactly when the accumulated
+        // correction matters most.
         g_line_follow_prev_error = 0;
-        // Bug fix: this used to always drive straight when all sensors go
-        // dark, regardless of what the robot was doing a moment ago.
-        // Confirmed on hardware as the cause of the robot losing the line
-        // right after reacquiring it mid-turn (delivery_turn_with_line_
-        // reacquire() stops the instant ONE sensor sees tape, often an
-        // edge trigger, not a centered one) -- the very next tick, that
-        // same sensor can go dark again as the robot continues rotating
-        // through the gap, and snapping to "drive straight" instead of
-        // continuing the correction already in progress drove it off the
-        // tape instead of onto it. Now: keep applying whichever steering
-        // direction was already committed to; only actually go straight
-        // if the robot was already centered.
+
+        // A momentary dropout is NOT a lost line. Tape gaps, a sensor
+        // bouncing over a seam, or crossing a junction patch at an angle
+        // all produce one or two all-white ticks while the robot is
+        // perfectly on track. Searching on the first such tick made the
+        // robot stop and pivot constantly on straights -- confirmed on
+        // hardware, with most searches reporting the tape found at
+        // accum=0.00, i.e. before the sweep had moved at all.
         //
-        // Driving onward while blind is what actually loses the track: on a
-        // wide bend the chassis simply cannot corner tightly enough at any
-        // usable speed, so it leaves the tape and every further centimetre
-        // travelled puts it further away. Instead, STOP and sweep in place
-        // under gyro control, polling the IR sensors throughout -- a pivot
-        // costs no forward travel, so a failed guess is recoverable in a way
-        // that continuing to drive is not.
-        motor_stop();
-        line_search_for_tape();
+        // So: keep steering the way we already were for a short grace
+        // period, and only fall back to the in-place search once the tape
+        // has genuinely been absent for LINE_LOST_TICKS consecutive ticks.
+        g_line_lost_ticks++;
+        if (g_line_lost_ticks < LINE_LOST_TICKS) {
+            // Hold the previous correction rather than driving straight:
+            // snapping to straight during a gap is what used to walk the
+            // robot off a bend. Inner-wheel speed scales with the retained
+            // integrator, so the harder it was working, the harder it
+            // keeps pulling.
+            int16_t recovery_inner = (int16_t)g_slow_steer_speed -
+                                     (g_line_follow_integral < 0 ? -g_line_follow_integral
+                                                                 : g_line_follow_integral);
+            if (recovery_inner < SPEED_FLOOR) recovery_inner = SPEED_FLOOR;
+
+            if (g_last_active == TRACK_RIGHT) {
+                motor_a_forward((uint8_t)recovery_inner);
+                motor_b_forward(g_line_speed);
+            } else if (g_last_active == TRACK_LEFT) {
+                motor_a_forward(g_line_speed);
+                motor_b_forward((uint8_t)recovery_inner);
+            } else {
+                motor_forward(g_slow_steer_speed);
+            }
+        } else {
+            // Genuinely lost. Driving on while blind only compounds the
+            // error -- on a wide bend this chassis cannot corner tightly
+            // enough at a usable speed, so every further centimetre puts
+            // the tape further away. Stop and sweep in place instead; a
+            // pivot costs no forward travel, so a wrong guess stays
+            // recoverable.
+            motor_stop();
+            line_search_for_tape();
+            g_line_lost_ticks = 0;
+        }
     } else {
+        g_line_lost_ticks = 0;
         // All 5 remaining on-track patterns (centered, slight/hard drift
         // either side) go through the proportional controller.
         line_follow_apply_error(line_follow_error(l, m, r));
@@ -359,17 +392,14 @@ static void teach_heading_integrate_step(void) {
     g_last_heading_sample_ms = now_ms;
     if (ok) {
         float corrected_dps = dps - g_gyro_bias_z;
-        // Negated to match the delivery-time turn convention: positive =
-        // clockwise = rotate_clockwise(), which is what
-        // delivery_handle_junction_hit() assumes when it derives its
-        // direction flag from the sign of the stored angle. The MPU6050's
-        // raw Z axis reads the opposite sign for the same physical
-        // rotation on this chassis, so integrating it unmodified stored
-        // every taught turn backwards. Confirmed on hardware: a physical
-        // RIGHT turn at J1 recorded -81, and delivery then drove left.
-        // Fixing it here (at measurement) rather than at playback keeps
-        // the stored graph in one consistent convention.
-        g_leg_heading_accum += -corrected_dps * ((float)dt_ms / 1000.0f);
+        // Sign is used as measured. The MPU6050's Z convention already
+        // matches delivery's (positive = clockwise = rotate_clockwise()).
+        // A negation was added here when turns played back mirrored, but
+        // the real cause was that pivots were being attributed to the
+        // wrong junction entirely -- with that fixed, the negation itself
+        // became the thing inverting them. Confirmed on hardware both
+        // ways.
+        g_leg_heading_accum += corrected_dps * ((float)dt_ms / 1000.0f);
     } else {
         // Visibility fix: this failure was previously silent -- a dead/
         // disconnected I2C read would produce exactly "always reads 0
@@ -983,7 +1013,11 @@ static void line_search_for_tape(void) {
                 // old integral or derivative in would fight the new line.
                 g_line_follow_prev_error = 0;
                 g_line_follow_integral = 0;
-                g_last_active = TRACK_CENTER;
+                // g_last_active is deliberately NOT cleared: it records
+                // which side the tape was last on, and that is still the
+                // best available hint if the line is lost again shortly
+                // after. Clearing it here left the next recovery with no
+                // information to steer by.
                 // The sweep blocks for seconds while the sensors sit on
                 // whatever they happen to see; junction_arrival_update()
                 // counts consecutive all-three-active LOOP TICKS, so a
@@ -1009,7 +1043,6 @@ static void line_search_for_tape(void) {
     // from a clean slate rather than acting on pre-loss history.
     g_line_follow_prev_error = 0;
     g_line_follow_integral = 0;
-    g_last_active = TRACK_CENTER;
     junction_arrival_reset();
 }
 
