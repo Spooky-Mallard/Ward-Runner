@@ -10,3 +10,6 @@ compile_commands.json
 
 # macOS
 .DS_Store
+
+# Word/Office lock files (created while a doc is open, deleted on close)
+~$*

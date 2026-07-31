@@ -1432,6 +1432,17 @@ int main(void) {
     uart_print_str_P(PSTR("=== Ward Runner combined firmware (counting nav) ==="));
     uart_println();
 
+    // Boot beep: two short tones, so the buzzer is verified on every power-up
+    // instead of only being exercised once a delivery finishes. Runs before
+    // the main loop, so nothing else is competing for Timer2 yet.
+    uart_print_str_P(PSTR("Buzzer self-test: two beeps"));
+    uart_println();
+    for (uint8_t i = 0; i < 2; i++) {
+        buzzer_beep_ms(200);
+        watchdog_pet();
+        for (uint8_t d = 0; d < 15; d++) { _delay_ms(10); watchdog_pet(); }
+    }
+
     uint8_t graph_ok = (eeprom_storage_read_header(&s_hdr_scratch) == EEPROM_OK);
     if (!graph_ok) {
         uart_print_str_P(
@@ -1476,33 +1487,27 @@ int main(void) {
         // timer_ms_now()-based (not _delay_ms()), so button polling and the
         // watchdog keep running through the whole wait.
         {
-            static uint8_t buzz_on = 0;
-            static uint32_t buzz_last_toggle_ms = 0;
-            uint16_t on_ms, off_ms;
+            static uint32_t buzz_last_ms = 0;
+            uint16_t beep_ms = 0, gap_ms = 0;
             if (ui.state == UI_ARRIVED_CONFIRM) {
-                on_ms = 500;
-                off_ms = 500;
+                beep_ms = 300; // steady, unhurried: "your delivery is here"
+                gap_ms = 700;
             } else if (ui.state == UI_INTERRUPTED) {
-                on_ms = 150;
-                off_ms = 300;
-            } else {
-                on_ms = 0;
-                off_ms = 0;
+                beep_ms = 120; // short and urgent: "stuck / blocked"
+                gap_ms = 200;
             }
 
-            if (on_ms == 0) {
-                if (buzz_on) {
-                    buzz_on = 0;
-                    buzzer_off();
-                }
-            } else {
+            if (beep_ms != 0) {
                 uint32_t now = timer_ms_now();
-                uint16_t interval = buzz_on ? on_ms : off_ms;
-                if (now - buzz_last_toggle_ms >= interval) {
-                    buzz_last_toggle_ms = now;
-                    buzz_on = !buzz_on;
-                    if (buzz_on) buzzer_on();
-                    else buzzer_off();
+                if (now - buzz_last_ms >= (uint32_t)(beep_ms + gap_ms)) {
+                    buzz_last_ms = now;
+                    // Blocking, unlike the rest of this loop. Both states
+                    // are stationary waits for a button press, so there is
+                    // no control loop to starve -- and the interrupt-driven
+                    // tone, though correct in isolation, stayed silent here
+                    // (see buzzer_beep_blocking()'s comment).
+                    buzzer_beep_ms(beep_ms);
+                    watchdog_pet();
                 }
             }
         }
@@ -1638,7 +1643,16 @@ int main(void) {
         // cycle-count busy-loop), so a runtime-computed remainder can't be
         // passed to it directly -- spin on timer_ms_now() instead, which
         // costs nothing extra since this is a busy-wait either way.
-        while (timer_ms_now() - tick_start_ms < LINE_FOLLOW_TICK_MS) {
+        // Spin on the counter's LOW BYTE only. timer_ms_now() takes a
+        // cli()/sei() pair to read all four bytes atomically, so polling it
+        // in a tight loop holds interrupts off for much of the tick -- that
+        // starved the 5kHz buzzer ISR badly enough to silence the piezo
+        // entirely, while the same driver worked in an isolated sketch. A
+        // single byte cannot tear, so this needs no critical section at
+        // all. LINE_FOLLOW_TICK_MS is far below the 256ms wrap point, and
+        // unsigned subtraction handles the wrap correctly regardless.
+        uint8_t tick_start_low = (uint8_t)tick_start_ms;
+        while ((uint8_t)(timer_ms_now_low() - tick_start_low) < LINE_FOLLOW_TICK_MS) {
             // busy-wait for the remainder of this tick's fixed period
         }
     }
