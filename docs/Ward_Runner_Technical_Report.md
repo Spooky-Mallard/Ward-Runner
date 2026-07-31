@@ -1,13 +1,15 @@
 # Technical Report
+
 # for
+
 # Ward Runner — An Autonomous Line-Guided Delivery Rover
 
 **Prepared by**
 
 Group Name: `[TODO: place your group number here]`
 
-| Reg No # | Stud No # | Name |
-|---|---|---|
+| Reg No #         | Stud No #         | Name           |
+| ---------------- | ----------------- | -------------- |
 | `[TODO: Reg No]` | `[TODO: Stud No]` | `[TODO: Name]` |
 | `[TODO: Reg No]` | `[TODO: Stud No]` | `[TODO: Name]` |
 | `[TODO: Reg No]` | `[TODO: Stud No]` | `[TODO: Name]` |
@@ -159,13 +161,13 @@ The main loop runs on a fixed 10 ms tick. Each tick reads the three IR sensors, 
 
 With only three binary sensors there is no continuous measure of position error. The five meaningful on-track sensor patterns are instead mapped to a coarse error scale from −2 to +2:
 
-| Left | Middle | Right | Error | Meaning |
-|:---:|:---:|:---:|:---:|---|
-| 0 | 1 | 0 | 0 | Centred |
-| 1 | 1 | 0 | −1 | Drifted slightly right of tape |
-| 0 | 1 | 1 | +1 | Drifted slightly left of tape |
-| 1 | 0 | 0 | −2 | Drifted hard right of tape |
-| 0 | 0 | 1 | +2 | Drifted hard left of tape |
+| Left | Middle | Right | Error | Meaning                        |
+|:----:|:------:|:-----:|:-----:| ------------------------------ |
+| 0    | 1      | 0     | 0     | Centred                        |
+| 1    | 1      | 0     | −1    | Drifted slightly right of tape |
+| 0    | 1      | 1     | +1    | Drifted slightly left of tape  |
+| 1    | 0      | 0     | −2    | Drifted hard right of tape     |
+| 0    | 0      | 1     | +2    | Drifted hard left of tape      |
 
 A full PID controller acts on this error. The proportional term (gain 18) supplies the main response. The derivative term (gain 6) reacts to how fast the error is changing, allowing a stronger correction on a fast drift without making the robot twitchy when centred. The integral term (gain 1) accumulates persistent error.
 
@@ -196,13 +198,13 @@ The turn angles are held in a two-dimensional array indexed by both the arm the 
 
 The graph lives in the ATmega328P's internal 1 KB EEPROM, which persists across power cycles.
 
-| Region | Size | Contents |
-|---|---|---|
-| Header | 6 B | Magic bytes `'W' 'R'`, format version, junction count, destination count, home junction ID |
-| Junctions | 8 × 50 B = 400 B | One `Junction` record per junction |
-| Destination names | 4 × 10 B = 40 B | Name, junction ID, arm index |
-| Turn plans | 4 × 41 B = 164 B | Precomputed route to each destination |
-| Base speed | 1 B | Operator's saved speed setting |
+| Region            | Size             | Contents                                                                                   |
+| ----------------- | ---------------- | ------------------------------------------------------------------------------------------ |
+| Header            | 6 B              | Magic bytes `'W' 'R'`, format version, junction count, destination count, home junction ID |
+| Junctions         | 8 × 50 B = 400 B | One `Junction` record per junction                                                         |
+| Destination names | 4 × 10 B = 40 B  | Name, junction ID, arm index                                                               |
+| Turn plans        | 4 × 41 B = 164 B | Precomputed route to each destination                                                      |
+| Base speed        | 1 B              | Operator's saved speed setting                                                             |
 
 A compile-time assertion fails the build if the total ever exceeds 1024 bytes. The design was originally built around an SD card, but the power and timing requirements of SD proved unreliable on this build's shared battery supply, so storage was moved to internal EEPROM and the capacities reduced to suit.
 
@@ -224,19 +226,19 @@ When a turn is required, the robot drives forward for a further 300 ms so the wh
 
 Every input/output pin on the ATmega328P is allocated.
 
-| Pin | Function |
-|---|---|
-| D0 / D1 | UART transmit and receive (diagnostics) |
-| D2 / D3 / D4 | IR reflectance sensors — left, middle, right |
-| D5 | Motor B direction input IN4 |
-| D6 | Ultrasonic trigger |
-| D7 | SD card chip select (unused in current build) |
-| D8 | Ultrasonic echo |
-| D9 / D10 | Motor PWM outputs (Timer1, OC1A/OC1B) |
-| D11 / D12 / D13 | SPI bus |
-| A0 / A1 / A2 | Motor direction inputs IN1–IN3 |
-| A3 | Four buttons via resistor ladder |
-| A4 / A5 | I²C bus — LCD and MPU6050 |
+| Pin             | Function                                      |
+| --------------- | --------------------------------------------- |
+| D0 / D1         | UART transmit and receive (diagnostics)       |
+| D2 / D3 / D4    | IR reflectance sensors — left, middle, right  |
+| D5              | Motor B direction input IN4                   |
+| D6              | Ultrasonic trigger                            |
+| D7              | SD card chip select (unused in current build) |
+| D8              | Ultrasonic echo                               |
+| D9 / D10        | Motor PWM outputs (Timer1, OC1A/OC1B)         |
+| D11 / D12 / D13 | SPI bus                                       |
+| A0 / A1 / A2    | Motor direction inputs IN1–IN3                |
+| A3              | Four buttons via resistor ladder              |
+| A4 / A5         | I²C bus — LCD and MPU6050                     |
 
 Two pin conflicts had to be resolved. The four buttons could not each have a pin, so they share a single analog input through a resistor ladder, each button producing a distinct voltage — the same technique used by common LCD keypad shields. That required freeing an analog pin, which was done by moving the motor driver's IN4 input to D5. An earlier revision placed the button ladder on "A6", which does not physically exist on the 28-pin DIP package used by the Arduino Uno; only ADC0–ADC5 are bonded out on that package.
 
@@ -412,25 +414,25 @@ gantt
 
 **Work plan in table form (fallback):**
 
-| # | Activity | Start | End | Duration |
-|---|---|---|---|---|
-| 1 | Project brief and background research | 2 Jul | 4 Jul | 3 days |
-| 2 | Chassis assembly | 7 Jul | 7 Jul | 1 day |
-| 3 | Motor control and turning firmware | 7 Jul | 8 Jul | 2 days |
-| 4 | **Interim presentation** | 8 Jul | 8 Jul | milestone |
-| 5 | IR sensor hardware build | 9 Jul | 9 Jul | 1 day |
-| 6 | Line sensing software | 9 Jul | 11 Jul | 3 days |
-| 7 | Soldering onto perforated board | 10 Jul | 14 Jul | 5 days |
-| 8 | First sensor-mount enclosure | 12 Jul | 14 Jul | 3 days |
-| 9 | Line-following control loop | 12 Jul | 16 Jul | 5 days |
-| 10 | CAD body design (Onshape) | 15 Jul | 16 Jul | 2 days |
-| 11 | 3D printing of body | 17 Jul | 17 Jul | 1 day |
-| 12 | Combined firmware integration | 17 Jul | 19 Jul | 3 days |
-| 13 | Teach mode and EEPROM graph storage | 20 Jul | 23 Jul | 4 days |
-| 14 | BFS routing and turn planning | 23 Jul | 26 Jul | 4 days |
-| 15 | PID tuning on hardware | 26 Jul | 28 Jul | 3 days |
-| 16 | Turn-matrix correction and retest | 28 Jul | 29 Jul | 2 days |
-| 17 | Technical report and SRS | 30 Jul | 31 Jul | 2 days |
+| #   | Activity                              | Start  | End    | Duration  |
+| --- | ------------------------------------- | ------ | ------ | --------- |
+| 1   | Project brief and background research | 2 Jul  | 4 Jul  | 3 days    |
+| 2   | Chassis assembly                      | 7 Jul  | 7 Jul  | 1 day     |
+| 3   | Motor control and turning firmware    | 7 Jul  | 8 Jul  | 2 days    |
+| 4   | **Interim presentation**              | 8 Jul  | 8 Jul  | milestone |
+| 5   | IR sensor hardware build              | 9 Jul  | 9 Jul  | 1 day     |
+| 6   | Line sensing software                 | 9 Jul  | 11 Jul | 3 days    |
+| 7   | Soldering onto perforated board       | 10 Jul | 14 Jul | 5 days    |
+| 8   | First sensor-mount enclosure          | 12 Jul | 14 Jul | 3 days    |
+| 9   | Line-following control loop           | 12 Jul | 16 Jul | 5 days    |
+| 10  | CAD body design (Onshape)             | 15 Jul | 16 Jul | 2 days    |
+| 11  | 3D printing of body                   | 17 Jul | 17 Jul | 1 day     |
+| 12  | Combined firmware integration         | 17 Jul | 19 Jul | 3 days    |
+| 13  | Teach mode and EEPROM graph storage   | 20 Jul | 23 Jul | 4 days    |
+| 14  | BFS routing and turn planning         | 23 Jul | 26 Jul | 4 days    |
+| 15  | PID tuning on hardware                | 26 Jul | 28 Jul | 3 days    |
+| 16  | Turn-matrix correction and retest     | 28 Jul | 29 Jul | 2 days    |
+| 17  | Technical report and SRS              | 30 Jul | 31 Jul | 2 days    |
 
 ---
 
@@ -438,10 +440,10 @@ gantt
 
 *`[TODO: replace each <Name> with the actual group member, and adjust the contribution text so it reflects what that person actually did. The task descriptions below are drawn from the real workstreams of the project and are provided as a starting point, not as an allocation.]`*
 
-| No. | Team Member | Contribution |
-|---|---|---|
-| 1. | `<Name>` | Firmware architecture and control systems. Implemented the bare-metal main loop and fixed-tick scheduler, the PID line-following controller including the integral term and anti-windup clamping, and the motor speed-floor handling. Tuned control gains on hardware. |
-| 2. | `<Name>` | Navigation and routing software. Implemented the junction graph data structure, EEPROM storage and serialisation, breadth-first route search, turn-plan generation, and the counting-based delivery navigation with anchor re-synchronisation. |
-| 3. | `<Name>` | Teach mode and operator interface. Implemented the LCD/button user-interface state machine, the teach-mode workflow including junction picking and pass-through handling, gyro-based pivot angle measurement, destination naming and the delivery workflow with receipt confirmation. |
-| 4. | `<Name>` | Hardware design and assembly. Assembled the tracked chassis and drive train, wired and soldered the electronics onto the perforated prototype board, designed and resolved the pin allocation including the button resistor ladder, and designed the robot body in Onshape for 3D printing. |
-| 5. | `<Name>` | Integration, testing and documentation. Built and laid out the demonstration track, ran hardware test sessions using the UART diagnostic output, identified and reported control and routing faults, maintained the project brief and design documentation, and prepared this report and the software requirements specification. |
+| No. | Team Member | Contribution                                                                                                                                                                                                                                                                                                                      |
+| --- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.  | `<Name>`    | Firmware architecture and control systems. Implemented the bare-metal main loop and fixed-tick scheduler, the PID line-following controller including the integral term and anti-windup clamping, and the motor speed-floor handling. Tuned control gains on hardware.                                                            |
+| 2.  | `<Name>`    | Navigation and routing software. Implemented the junction graph data structure, EEPROM storage and serialisation, breadth-first route search, turn-plan generation, and the counting-based delivery navigation with anchor re-synchronisation.                                                                                    |
+| 3.  | `<Name>`    | Teach mode and operator interface. Implemented the LCD/button user-interface state machine, the teach-mode workflow including junction picking and pass-through handling, gyro-based pivot angle measurement, destination naming and the delivery workflow with receipt confirmation.                                             |
+| 4.  | `<Name>`    | Hardware design and assembly. Assembled the tracked chassis and drive train, wired and soldered the electronics onto the perforated prototype board, designed and resolved the pin allocation including the button resistor ladder, and designed the robot body in Onshape for 3D printing.                                       |
+| 5.  | `<Name>`    | Integration, testing and documentation. Built and laid out the demonstration track, ran hardware test sessions using the UART diagnostic output, identified and reported control and routing faults, maintained the project brief and design documentation, and prepared this report and the software requirements specification. |

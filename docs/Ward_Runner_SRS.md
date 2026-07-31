@@ -1,5 +1,7 @@
 # Software Requirements Specification
+
 # for
+
 # Ward Runner — An Autonomous Line-Guided Delivery Rover
 
 **Version 1.0**
@@ -8,8 +10,8 @@
 
 Group Name: `[TODO: place your group number here]`
 
-| Name | Reg No # | E-mail |
-|---|---|---|
+| Name           | Reg No #         | E-mail           |
+| -------------- | ---------------- | ---------------- |
 | `[TODO: Name]` | `[TODO: Reg No]` | `[TODO: e-mail]` |
 | `[TODO: Name]` | `[TODO: Reg No]` | `[TODO: e-mail]` |
 | `[TODO: Name]` | `[TODO: Reg No]` | `[TODO: e-mail]` |
@@ -59,9 +61,9 @@ Group Name: `[TODO: place your group number here]`
 
 ## Revisions
 
-| Version | Primary Author(s) | Description of Version | Date Completed |
-|---|---|---|---|
-| 1.0 | `[TODO: names of the group members who wrote this document]` | Initial release. Documents the requirements of the Ward Runner delivery rover as designed, built and tested during the July 2026 recess term. Covers the single-tier ATmega328P build with taught junction graph, breadth-first routing and onboard operator terminal. Networking and multi-robot dispatch are explicitly out of scope for this version. | `[TODO: date]` |
+| Version | Primary Author(s)                                            | Description of Version                                                                                                                                                                                                                                                                                                                                   | Date Completed |
+| ------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 1.0     | `[TODO: names of the group members who wrote this document]` | Initial release. Documents the requirements of the Ward Runner delivery rover as designed, built and tested during the July 2026 recess term. Covers the single-tier ATmega328P build with taught junction graph, breadth-first routing and onboard operator terminal. Networking and multi-robot dispatch are explicitly out of scope for this version. | `[TODO: date]` |
 
 ---
 
@@ -95,36 +97,36 @@ A reader new to the project is advised to read Section 1.2 for scope, then Secti
 
 ### 1.4 Definitions, Acronyms and Abbreviations
 
-| Term | Definition |
-|---|---|
-| **ADC** | Analog-to-Digital Converter. Used here to read four buttons from one pin via a resistor ladder. |
-| **AGV** | Automated Guided Vehicle. The established industrial category to which Ward Runner belongs. |
-| **Anchor** | A junction on a route whose identity is independently knowable — a dead end or a named destination. Reaching one lets the robot correct its junction count. |
-| **Arm** | One physical leg of tape leaving a junction. A junction has up to four arms. |
-| **avr-libc** | The standard C library for AVR microcontrollers, used in place of the Arduino framework. |
-| **AVR** | The Atmel/Microchip 8-bit microcontroller architecture used by the ATmega328P. |
-| **BFS** | Breadth-First Search. The graph search used to find the route with the fewest junction hops. |
-| **Debounce** | Requiring a signal to persist for several consecutive readings before accepting it, to reject noise. |
-| **EEPROM** | Electrically Erasable Programmable Read-Only Memory. Non-volatile storage holding the junction graph. |
-| **Flash** | Non-volatile program memory holding the firmware. 32 KB on the ATmega328P. |
-| **Home** | The junction the robot starts from, fixed as the first junction ever taught (identifier 0). |
-| **Hop** | One junction-to-junction leg of a route. Routes are measured in hops, not distance. |
-| **I²C** | Inter-Integrated Circuit. The two-wire bus carrying the LCD and the gyroscope. |
-| **IR** | Infrared. The reflectance sensors that detect the tape are infrared emitter/detector pairs. |
-| **ISR** | Interrupt Service Routine. |
-| **Junction** | A point where tape branches, marked by a widened patch that triggers all three sensors. |
-| **LCD** | Liquid Crystal Display. The robot's 16-character, 2-line operator display. |
-| **Leg** | A single taught drive between two adjacent junctions. |
-| **MCU** | Microcontroller Unit. Here, the ATmega328P. |
-| **MPU6050** | The gyroscope and accelerometer module used to measure turn angles. |
-| **PID** | Proportional–Integral–Derivative. The control algorithm used for line following. |
-| **PWM** | Pulse-Width Modulation. Used to control motor speed; expressed as a duty value from 0 to 255. |
-| **SLAM** | Simultaneous Localisation and Mapping. Explicitly *not* used by this product. |
-| **SRAM** | Static Random-Access Memory. Working memory, 2 KB on the ATmega328P. |
-| **Teach mode** | The configuration workflow in which a technician drives the robot around a new track to build the junction graph. |
-| **Turn plan** | The precomputed list of turn angles for a route, indexed by hop number. |
-| **UART / USART** | Universal (Synchronous/) Asynchronous Receiver-Transmitter. Serial port used for diagnostics. |
-| **Watchdog** | A hardware timer that resets the microcontroller if the software stops responding. |
+| Term             | Definition                                                                                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **ADC**          | Analog-to-Digital Converter. Used here to read four buttons from one pin via a resistor ladder.                                                             |
+| **AGV**          | Automated Guided Vehicle. The established industrial category to which Ward Runner belongs.                                                                 |
+| **Anchor**       | A junction on a route whose identity is independently knowable — a dead end or a named destination. Reaching one lets the robot correct its junction count. |
+| **Arm**          | One physical leg of tape leaving a junction. A junction has up to four arms.                                                                                |
+| **avr-libc**     | The standard C library for AVR microcontrollers, used in place of the Arduino framework.                                                                    |
+| **AVR**          | The Atmel/Microchip 8-bit microcontroller architecture used by the ATmega328P.                                                                              |
+| **BFS**          | Breadth-First Search. The graph search used to find the route with the fewest junction hops.                                                                |
+| **Debounce**     | Requiring a signal to persist for several consecutive readings before accepting it, to reject noise.                                                        |
+| **EEPROM**       | Electrically Erasable Programmable Read-Only Memory. Non-volatile storage holding the junction graph.                                                       |
+| **Flash**        | Non-volatile program memory holding the firmware. 32 KB on the ATmega328P.                                                                                  |
+| **Home**         | The junction the robot starts from, fixed as the first junction ever taught (identifier 0).                                                                 |
+| **Hop**          | One junction-to-junction leg of a route. Routes are measured in hops, not distance.                                                                         |
+| **I²C**          | Inter-Integrated Circuit. The two-wire bus carrying the LCD and the gyroscope.                                                                              |
+| **IR**           | Infrared. The reflectance sensors that detect the tape are infrared emitter/detector pairs.                                                                 |
+| **ISR**          | Interrupt Service Routine.                                                                                                                                  |
+| **Junction**     | A point where tape branches, marked by a widened patch that triggers all three sensors.                                                                     |
+| **LCD**          | Liquid Crystal Display. The robot's 16-character, 2-line operator display.                                                                                  |
+| **Leg**          | A single taught drive between two adjacent junctions.                                                                                                       |
+| **MCU**          | Microcontroller Unit. Here, the ATmega328P.                                                                                                                 |
+| **MPU6050**      | The gyroscope and accelerometer module used to measure turn angles.                                                                                         |
+| **PID**          | Proportional–Integral–Derivative. The control algorithm used for line following.                                                                            |
+| **PWM**          | Pulse-Width Modulation. Used to control motor speed; expressed as a duty value from 0 to 255.                                                               |
+| **SLAM**         | Simultaneous Localisation and Mapping. Explicitly *not* used by this product.                                                                               |
+| **SRAM**         | Static Random-Access Memory. Working memory, 2 KB on the ATmega328P.                                                                                        |
+| **Teach mode**   | The configuration workflow in which a technician drives the robot around a new track to build the junction graph.                                           |
+| **Turn plan**    | The precomputed list of turn angles for a route, indexed by hop number.                                                                                     |
+| **UART / USART** | Universal (Synchronous/) Asynchronous Receiver-Transmitter. Serial port used for diagnostics.                                                               |
+| **Watchdog**     | A hardware timer that resets the microcontroller if the software stops responding.                                                                          |
 
 ### 1.5 Document Conventions
 
@@ -357,16 +359,16 @@ Conventions applied consistently across all screens:
 
 #### 3.1.2 Hardware Interfaces
 
-| Peripheral | Connection | Interface characteristics |
-|---|---|---|
-| IR reflectance sensors (×3) | Digital inputs, three pins | Active-low digital reads. Each sensor returns one bit: tape detected or not. Thresholds are set on the sensor modules themselves. |
-| DC motors (×2) via L298N | 2 PWM outputs, 4 direction outputs | Speed by PWM duty 0–255 on a shared timer; direction by two digital lines per motor. Effective range begins at approximately 170. |
-| MPU6050 gyroscope | I²C, 100 kHz | Register-level reads of the Z-axis angular rate. Requires a wake-from-sleep write at start-up, which is retried up to 20 times at 100 ms intervals because the write can fail if power has not settled. Bias is calibrated over 200 samples. |
-| HC-SR04 ultrasonic sensor | 1 digital output (trigger), 1 digital input (echo) | A 10 µs trigger pulse; echo pulse width proportional to distance. Measured by busy-wait polling rather than timer capture, to avoid conflicting with motor PWM. |
-| 16×2 LCD | I²C, 100 kHz, via backpack | Character-mode writes through a serial expander on the shared I²C bus. |
-| Buttons (×4) | 1 ADC input | A resistor ladder produces a distinct voltage per button. The software compares the converted value against threshold bands to identify which button is pressed, and treats an idle reading near full scale as no press. |
-| Buzzer | 1 digital output | On/off control. Cadence is generated in software so that the main loop is never blocked. |
-| Serial port | UART, 9600 baud 8N1 | Diagnostic output. |
+| Peripheral                  | Connection                                         | Interface characteristics                                                                                                                                                                                                                    |
+| --------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| IR reflectance sensors (×3) | Digital inputs, three pins                         | Active-low digital reads. Each sensor returns one bit: tape detected or not. Thresholds are set on the sensor modules themselves.                                                                                                            |
+| DC motors (×2) via L298N    | 2 PWM outputs, 4 direction outputs                 | Speed by PWM duty 0–255 on a shared timer; direction by two digital lines per motor. Effective range begins at approximately 170.                                                                                                            |
+| MPU6050 gyroscope           | I²C, 100 kHz                                       | Register-level reads of the Z-axis angular rate. Requires a wake-from-sleep write at start-up, which is retried up to 20 times at 100 ms intervals because the write can fail if power has not settled. Bias is calibrated over 200 samples. |
+| HC-SR04 ultrasonic sensor   | 1 digital output (trigger), 1 digital input (echo) | A 10 µs trigger pulse; echo pulse width proportional to distance. Measured by busy-wait polling rather than timer capture, to avoid conflicting with motor PWM.                                                                              |
+| 16×2 LCD                    | I²C, 100 kHz, via backpack                         | Character-mode writes through a serial expander on the shared I²C bus.                                                                                                                                                                       |
+| Buttons (×4)                | 1 ADC input                                        | A resistor ladder produces a distinct voltage per button. The software compares the converted value against threshold bands to identify which button is pressed, and treats an idle reading near full scale as no press.                     |
+| Buzzer                      | 1 digital output                                   | On/off control. Cadence is generated in software so that the main loop is never blocked.                                                                                                                                                     |
+| Serial port                 | UART, 9600 baud 8N1                                | Diagnostic output.                                                                                                                                                                                                                           |
 
 #### 3.1.3 Software Interfaces
 
@@ -528,19 +530,19 @@ Three actors interact with the system.
 
 **Delivery Staff** send and receive items. **Facilities Technician** installs and configures the robot for a site. **Maintainer** diagnoses and updates the firmware.
 
-| Use case | Actor | Description |
-|---|---|---|
-| Send Item | Delivery Staff | Place an item on the robot, choose a starting point and one or more destinations, and start the run. |
-| Confirm Receipt | Delivery Staff | Acknowledge at the destination that the item has been taken, releasing the robot for further work. |
-| Interrupt Run | Delivery Staff | Stop the robot mid-route, then resume or abandon the delivery. |
-| Handle Obstacle | System (triggered by environment) | Detect an obstruction ahead, stop, alert, and await instruction. |
-| Teach Track | Facilities Technician | Drive the robot around a newly taped track, identifying junctions and measuring turns, to build the graph. |
-| Name Destination | Facilities Technician | Assign a name to a taught junction so it can be chosen as a delivery target. |
-| Delete Destination | Facilities Technician | Remove a destination from the list. |
-| Compute Routes | Facilities Technician | Generate and store routes from home to every named destination. |
-| Configure New Site | Facilities Technician | Erase all stored data and reinitialise for a new building. |
-| Set Speed | Facilities Technician | Choose the robot's driving speed from ten levels. |
-| View Diagnostics | Maintainer | Observe serial output during operation to diagnose behaviour. |
+| Use case           | Actor                             | Description                                                                                                |
+| ------------------ | --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Send Item          | Delivery Staff                    | Place an item on the robot, choose a starting point and one or more destinations, and start the run.       |
+| Confirm Receipt    | Delivery Staff                    | Acknowledge at the destination that the item has been taken, releasing the robot for further work.         |
+| Interrupt Run      | Delivery Staff                    | Stop the robot mid-route, then resume or abandon the delivery.                                             |
+| Handle Obstacle    | System (triggered by environment) | Detect an obstruction ahead, stop, alert, and await instruction.                                           |
+| Teach Track        | Facilities Technician             | Drive the robot around a newly taped track, identifying junctions and measuring turns, to build the graph. |
+| Name Destination   | Facilities Technician             | Assign a name to a taught junction so it can be chosen as a delivery target.                               |
+| Delete Destination | Facilities Technician             | Remove a destination from the list.                                                                        |
+| Compute Routes     | Facilities Technician             | Generate and store routes from home to every named destination.                                            |
+| Configure New Site | Facilities Technician             | Erase all stored data and reinitialise for a new building.                                                 |
+| Set Speed          | Facilities Technician             | Choose the robot's driving speed from ten levels.                                                          |
+| View Diagnostics   | Maintainer                        | Observe serial output during operation to diagnose behaviour.                                              |
 
 ```mermaid
 graph LR
@@ -698,20 +700,20 @@ The parameters most likely to require adjustment — control gains, speed floor 
 
 *`[TODO: Complete this log with your group's actual meetings, attendance and decisions. The activity column is pre-filled from the project's real development timeline; add meeting dates, who attended, what was decided and any consultations with your mentor or with users.]`*
 
-| Date | Activity | Participants | Notes / Decisions |
-|---|---|---|---|
-| 2 Jul 2026 | Project brief written; background research into delivery robots, pneumatic tube systems and AGVs | `[TODO]` | Decided on a single-tier ATmega328P design with no companion computer, and on tape-guided navigation over mapping |
-| 7 Jul 2026 | Chassis assembly; first motor control and turning firmware | `[TODO]` | `[TODO]` |
-| 8 Jul 2026 | **Interim presentation** | `[TODO]` | `[TODO: record feedback received]` |
-| 9 Jul 2026 | Infrared sensor hardware built; line sensing software written | `[TODO]` | `[TODO]` |
-| 10–14 Jul 2026 | Electronics soldered onto perforated prototype board | `[TODO]` | `[TODO]` |
-| 12–14 Jul 2026 | First sensor-mount enclosure built | `[TODO]` | `[TODO]` |
-| 12–16 Jul 2026 | Line-following control loop developed and tuned | `[TODO]` | Bang-bang steering replaced with proportional control after oscillation observed on hardware |
-| 15–16 Jul 2026 | Robot body designed in CAD (Onshape) | `[TODO]` | `[TODO]` |
-| 17 Jul 2026 | Body 3D printed; combined firmware integrated | `[TODO]` | `[TODO]` |
-| 20–23 Jul 2026 | Teach mode and EEPROM graph storage implemented | `[TODO]` | Storage moved from SD card to internal EEPROM after power and timing problems on the shared supply |
-| 23–26 Jul 2026 | Breadth-first routing and turn planning implemented | `[TODO]` | Breadth-first search chosen over Dijkstra since edges are unweighted by design |
-| 26–28 Jul 2026 | PID tuning on hardware | `[TODO]` | Integral term added after the robot was observed leaving the tape on wide curves at speed |
-| 28–29 Jul 2026 | Turn-angle storage corrected and retested | `[TODO]` | Single angle per arm replaced by an angle per entry/exit arm pair, after a wrong turn was observed at a fork |
-| 30 Jul 2026 | Technical report and this specification prepared | `[TODO]` | `[TODO]` |
-| `[TODO]` | `[TODO: add any mentor consultations or user interviews]` | `[TODO]` | `[TODO]` |
+| Date           | Activity                                                                                         | Participants | Notes / Decisions                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------ | ------------ | ----------------------------------------------------------------------------------------------------------------- |
+| 2 Jul 2026     | Project brief written; background research into delivery robots, pneumatic tube systems and AGVs | `[TODO]`     | Decided on a single-tier ATmega328P design with no companion computer, and on tape-guided navigation over mapping |
+| 7 Jul 2026     | Chassis assembly; first motor control and turning firmware                                       | `[TODO]`     | `[TODO]`                                                                                                          |
+| 8 Jul 2026     | **Interim presentation**                                                                         | `[TODO]`     | `[TODO: record feedback received]`                                                                                |
+| 9 Jul 2026     | Infrared sensor hardware built; line sensing software written                                    | `[TODO]`     | `[TODO]`                                                                                                          |
+| 10–14 Jul 2026 | Electronics soldered onto perforated prototype board                                             | `[TODO]`     | `[TODO]`                                                                                                          |
+| 12–14 Jul 2026 | First sensor-mount enclosure built                                                               | `[TODO]`     | `[TODO]`                                                                                                          |
+| 12–16 Jul 2026 | Line-following control loop developed and tuned                                                  | `[TODO]`     | Bang-bang steering replaced with proportional control after oscillation observed on hardware                      |
+| 15–16 Jul 2026 | Robot body designed in CAD (Onshape)                                                             | `[TODO]`     | `[TODO]`                                                                                                          |
+| 17 Jul 2026    | Body 3D printed; combined firmware integrated                                                    | `[TODO]`     | `[TODO]`                                                                                                          |
+| 20–23 Jul 2026 | Teach mode and EEPROM graph storage implemented                                                  | `[TODO]`     | Storage moved from SD card to internal EEPROM after power and timing problems on the shared supply                |
+| 23–26 Jul 2026 | Breadth-first routing and turn planning implemented                                              | `[TODO]`     | Breadth-first search chosen over Dijkstra since edges are unweighted by design                                    |
+| 26–28 Jul 2026 | PID tuning on hardware                                                                           | `[TODO]`     | Integral term added after the robot was observed leaving the tape on wide curves at speed                         |
+| 28–29 Jul 2026 | Turn-angle storage corrected and retested                                                        | `[TODO]`     | Single angle per arm replaced by an angle per entry/exit arm pair, after a wrong turn was observed at a fork      |
+| 30 Jul 2026    | Technical report and this specification prepared                                                 | `[TODO]`     | `[TODO]`                                                                                                          |
+| `[TODO]`       | `[TODO: add any mentor consultations or user interviews]`                                        | `[TODO]`     | `[TODO]`                                                                                                          |

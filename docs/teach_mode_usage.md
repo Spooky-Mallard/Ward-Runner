@@ -43,22 +43,22 @@ pass has been done and (usually) "Compute Routes" has run afterward.
 4. When the robot crosses a junction (all three IR sensors active together,
    briefly, then clear — a real turn-in-progress lasts much longer and won't
    trigger this), the LCD shows a picker:
-
+   
    ```
    Junction hit:
    > New OK=confirm
    ```
-
+   
    **UP/DOWN cycle through "New" and every junction already taught this
    session** (`> Link J0`, `> Link J1`, ...). "New" is always the default
    selection. Press **OK** on "New" for a junction you haven't taught before —
    the firmware auto-assigns the next sequential id (0, 1, 2, ... in the order
    junctions are first discovered) and prints:
-
+   
    ```
    Teach: first junction of session, id=<N>
    ```
-
+   
    (or the "Arrived id=&lt;N&gt;..." line from step 6 below, if this isn't the
    first junction of the session). You never type or read an ID off the track
    — see "Junction IDs are now auto-assigned" further down for why.
@@ -100,14 +100,14 @@ pass has been done and (usually) "Compute Routes" has run afterward.
    angles that didn't match the real pivot. Now the heading accumulator is
    reset at the exact moment you press OK here, so only the motion between
    this press and the next one counts.
-
+   
    **A second bug used to make this screen always record 0 degrees no
    matter how far you actually turned the robot** — the gyro was only ever
    being read while the LCD showed `"Teach: driving"`, never while it
    showed `"Pivot now"`, so the turn itself was invisible to the firmware
    even though the screen said to go ahead and turn. This is fixed: the
    gyro is now sampled every tick while `"Pivot now"` is on screen.
-
+   
    **UART now prints the live running total every ~250ms during the pivot**
    (`  pivot accum=<value>`), so you can watch the number move in real time
    as you turn the robot by hand, instead of only finding out the final
@@ -119,7 +119,7 @@ pass has been done and (usually) "Compute Routes" has run afterward.
    correct. If the number *does* move but the final rounded result still
    looks wrong, that's more likely a calibration issue (see the next
    section) than a code bug.
-
+   
    **Turn angle math — fixed.** An earlier version of this firmware
    computed the delivery turn as `armHeading[exit] - armHeading[entry] +
    180`, which produced a spurious ~180° turn at every straight-through
@@ -138,7 +138,7 @@ pass has been done and (usually) "Compute Routes" has run afterward.
    J1→J2 as a 79° turn, delivery now turns 70° at the first junction and
    79° at the second — not 70+79 stacked, and not offset by any extra
    180°.
-
+   
    **A previous bug also silently erased a junction's recorded angle the
    next time you taught a leg away from it** — every junction after the
    first has two connections (one back, one forward), and each needs its
@@ -229,46 +229,19 @@ UART logs are still auto-generated from these numeric ids, purely for
 readability — they carry no other meaning and are never typed in or read off
 anything physical.
 
-### Closing a loop — or resuming at any already-taught junction
+### Closing a loop
 
 Because there's no marker, the robot has no way to tell "I've physically
 returned to junction 0" from "this looks like a new junction." **You have to
-tell it.** This applies whether you're closing an actual physical loop, or
-simply choosing to resume teaching from a junction you already taught earlier
-in the session (e.g. to add a second arm/branch to it) — both are the same
-"Link" action from the robot's point of view.
-
-When you cross a junction — whether it's genuinely new or one you've already
-taught — the picker shows **every taught junction unconditionally**, not
-filtered by any notion of "likely" or "nearby." Use **UP/DOWN** to cycle
-through `> New` (auto-assigns the next id) and `> Link J0`, `> Link J1`, ...
-for every junction taught so far, then press OK. Picking a `Link` entry
-connects the current crossing to that existing junction's record instead of
-creating a duplicate.
-
-**Line 1 now shows a count/position indicator**, e.g. `Pick (2/3):`, so you
-always know how many junctions exist and where the cursor is — this was
-previously a real gap: with only one option shown at a time and no sense of
-"how many are there," it was easy to lose track mid-session and pick `New`
-by mistake for what should have been a link back to an existing junction,
-creating an unwanted duplicate. If you're not sure how many junctions you've
-taught, just cycle DOWN once — the `(x/y)` indicator's `y` is the total.
-
-If you accidentally pick "New" for what was actually a loop closure or an
-intended resume point, you'll end up with two separate junction records for
-the same physical spot — re-teach that leg, or fix it by hand via the EEPROM
-if you're comfortable doing so; there's no automatic way to merge two
-junction records after the fact.
-
-**After the leg completes, the status screen now shows both arm indices**,
-e.g. `J2(a1)->J3 a0` on line 1: `J2(a1)` is the arm just auto-assigned on the
-junction you departed from (previously only ever printed to UART's
-`Leg logged:` line — invisible without a laptop connected), and `->J3 a0` is
-the arriving junction's own new arm, as before. This is the number you need
-if you're tracking which physical exit corresponds to which arm index for a
-multi-arm junction — for example, confirming that resuming at J2 to teach a
-second branch actually landed in arm slot 1, not overwriting arm 0's already-
-taught leg.
+tell it.** When your track loops back to somewhere you've already taught,
+use **UP/DOWN on the New/Link picker** to select the existing junction
+(`> Link J0`) instead of leaving it on "New", then press OK. This links the
+current crossing to that existing junction's record instead of creating a
+duplicate. If you accidentally pick "New" for what was actually a loop
+closure, you'll end up with two separate junction records for the same
+physical spot — re-teach that leg, or fix it by hand via the EEPROM if you're
+comfortable doing so; there's no automatic way to merge two junction records
+after the fact.
 
 ## Naming destinations shows "(none taught)" right after teaching — fixed
 
