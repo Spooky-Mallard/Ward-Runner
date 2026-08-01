@@ -959,9 +959,21 @@ static void delivery_turn_with_line_reacquire(uint16_t target_degrees, int8_t di
 // the sweep stops, matching delivery_turn_with_line_reacquire()'s
 // stop condition (an outer sensor grazing the tape is not centred enough
 // for line-following to take over cleanly).
-#define LINE_SEARCH_FIRST_SWEEP_DEG 90
-#define LINE_SEARCH_WIDE_SWEEP_DEG 180
-#define LINE_SEARCH_MAX_SWEEPS 4
+// Sweep widths, in degrees, applied in order and alternating direction.
+//
+// Starts deliberately small. The tape is usually only just outside the
+// sensors when the line is lost, so a narrow first sweep finds it with
+// almost no displacement; going straight to 90 degrees (as an earlier
+// version did) threw the chassis far past the tape and often ended up
+// facing the wrong branch of a junction entirely. Each subsequent pass
+// widens, so the search only opens up as far as it actually needs to.
+//
+// Cumulative coverage, alternating sides: 15 right, 30 left, 60 right,
+// 110 left, 180 right -- by the last pass the robot has swept a full
+// circle and then some, so anything reachable has been seen.
+static const uint16_t line_search_sweep_deg[] = {15, 30, 60, 110, 180};
+#define LINE_SEARCH_MAX_SWEEPS \
+    (sizeof(line_search_sweep_deg) / sizeof(line_search_sweep_deg[0]))
 #define LINE_SEARCH_SWEEP_TIMEOUT_MS 4000
 
 static void line_search_for_tape(void) {
@@ -975,7 +987,7 @@ static void line_search_for_tape(void) {
     uart_println();
 
     for (uint8_t sweep = 0; sweep < LINE_SEARCH_MAX_SWEEPS; sweep++) {
-        uint16_t target = (sweep == 0) ? LINE_SEARCH_FIRST_SWEEP_DEG : LINE_SEARCH_WIDE_SWEEP_DEG;
+        uint16_t target = line_search_sweep_deg[sweep];
         float accumulated_angle = 0.0f;
 
         if (direction > 0)
